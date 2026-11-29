@@ -114,7 +114,7 @@ import { BkLightDisplay } from 'bk-light-canvas-driver';
 | `scanTimeoutMs` | number | `6000` | |
 | `writeTimeoutMs` | number | `10000` | Watchdog per GATT write. A write that never settles fails with a retryable `TransportError` instead of hanging. |
 | `connectTimeoutMs` | number | `20000` | Watchdog per `transport.connect()` (adapter wait + scan + GATT connect). On expiry the attempt is aborted (`peripheral.cancelConnect()`) and retried. |
-| `frameWrite` | `'withResponse'` \| `'withoutResponse'` | `'withResponse'` | Escape hatch (feasibility R3). |
+| `frameWrite` | `'withResponse'` \| `'withoutResponse'` | `'withResponse'` | **Experimental** escape hatch (feasibility R3). `NobleTransport` splits unacknowledged writes into `MTU − 3`-byte chunks (20 when the MTU is unknown); whether the panel reassembles chunked frames is untested. |
 | `logger` | `{debug,info,warn}` | noop / env | `BK_LIGHT_DEBUG=1` logs TX/RX hex like Python `log_notifications`. |
 
 ### 4.2 Instance
@@ -410,7 +410,8 @@ WebSocket bridge, Web Bluetooth) can be injected.
 4. `peripheral.connectAsync()`, `discoverSomeServicesAndCharacteristicsAsync([], ['fa02','fa03'])`,
    `notifyChar.subscribeAsync()`, and `notifyChar.on('data', …)`. Listen for `peripheral.once('disconnect')`.
 5. `write(bytes, {withResponse})` calls `writeChar.writeAsync(Buffer.from(bytes), !withResponse)`.
-   Note noble's inverted flag (`withoutResponse`).
+   Note noble's inverted flag (`withoutResponse`). Unacknowledged writes larger than
+   `MTU − 3` are split into chunks of that size (20 bytes when the MTU is unknown).
 6. `disconnect()` unsubscribes (ignoring errors), waits 100 ms (as Python does), then calls `disconnectAsync()`.
    It is used by the retry path and keeps noble running.
 7. `close()` (called once by `DisplaySession.close()`) disconnects and releases the

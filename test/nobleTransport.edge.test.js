@@ -80,3 +80,32 @@ test('aborting a pending connectAsync calls cancelConnect and rejects with the r
   assert.equal(panel.calls.at(-1), 'disconnect');
   assert.equal(transport.connected, false);
 });
+
+test('withoutResponse writes are chunked to MTU - 3; withResponse writes are not', async () => {
+  const panel = new FakePeripheral({ id: 'p', name: 'LED_BLE_1' });
+  const transport = new NobleTransport({}, { noble: new FakeNoble({ peripherals: [panel] }), scanTimeoutMs: 50 });
+  await transport.connect();
+  const write = panel.chars[0];
+  const data = Uint8Array.from({ length: 400 }, (_, i) => i & 0xff);
+
+  panel.mtu = 185;
+  assert.equal(transport.chunkSize, 182);
+  await transport.write(data, { withResponse: false });
+  assert.deepEqual(write.writes.map((w) => w.data.length), [182, 182, 36]);
+  assert.ok(write.writes.every((w) => w.withoutResponse === true));
+  assert.deepEqual([...Buffer.concat(write.writes.map((w) => w.data))], [...data]);
+
+  write.writes.length = 0;
+  panel.mtu = null; // unknown MTU → safe 20-byte default
+  await transport.write(data.subarray(0, 45), { withResponse: false });
+  assert.deepEqual(write.writes.map((w) => w.data.length), [20, 20, 5]);
+
+  write.writes.length = 0;
+  await transport.write(new Uint8Array(5), { withResponse: false });
+  assert.equal(write.writes.length, 1);
+
+  write.writes.length = 0;
+  await transport.write(data, { withResponse: true });
+  assert.deepEqual(write.writes.map((w) => [w.data.length, w.withoutResponse]), [[400, false]]);
+  await transport.close();
+});

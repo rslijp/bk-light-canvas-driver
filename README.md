@@ -93,7 +93,7 @@ Scans, connects, performs the handshake and detects the panel size.
 | `scanTimeoutMs` | `6000` | Per scan. |
 | `writeTimeoutMs` | `10000` | Watchdog per BLE write; a stuck write is retried. |
 | `connectTimeoutMs` | `20000` | Watchdog per connect attempt (scan included). |
-| `frameWrite` | `'withResponse'` | Escape hatch: `'withoutResponse'`. |
+| `frameWrite` | `'withResponse'` | `'withoutResponse'` is experimental (chunked to MTU − 3, untested on hardware). |
 | `logger` | env | `{debug, info, warn}`. `BK_LIGHT_DEBUG=1` logs TX/RX hex to stderr. |
 
 ### Instance
@@ -145,7 +145,7 @@ frames cost nothing. Flat colours compress best. Measure on your hardware with
 | `BluetoothUnavailableError` (`unauthorized`) | Grant Bluetooth permission to your terminal app (macOS), or use the D-Bus binding (Linux). |
 | `DeviceNotFoundError` | Panel powered? Not connected to the phone app? Run `npx bk-light-scan --all`. |
 | `AckTimeoutError` (`stage1`) | Unknown firmware variant, or another client holds the panel. Try `BK_LIGHT_DEBUG=1`. |
-| Frames time out on long writes | Try `frameWrite: 'withoutResponse'` or a larger `frameDelayMs`. |
+| Frames time out on long writes | Try a larger `frameDelayMs`, and keep content flat so PNGs stay small. |
 | `DependencyMissingError` | `npm install @stoprocent/noble`. |
 | "noble was stopped … cannot be restarted" | Closing the last display stops noble so Node can exit. Open the next display before closing the previous one. |
 

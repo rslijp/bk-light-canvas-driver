@@ -256,7 +256,23 @@ export class NobleTransport extends Transport {
   async write(bytes, { withResponse } = { withResponse: false }) {
     if (!this._connected) throw new TransportError('not connected');
     // noble's flag is inverted: the second argument means "without response"
-    await this._write.writeAsync(Buffer.from(bytes), !withResponse);
+    if (withResponse) {
+      // the stack turns an oversized acknowledged write into a long (prepare/execute) write
+      await this._write.writeAsync(Buffer.from(bytes), false);
+      return;
+    }
+    // A write command cannot exceed ATT_MTU - 3 bytes, so split it ourselves.
+    const size = this.chunkSize;
+    for (let off = 0; off < bytes.length || off === 0; off += size) {
+      if (!this._connected) throw new TransportError('disconnected during write');
+      await this._write.writeAsync(Buffer.from(bytes.subarray(off, off + size)), true);
+    }
+  }
+
+  /** Payload bytes per write-without-response: negotiated MTU − 3, or 20 when unknown. @type {number} */
+  get chunkSize() {
+    const mtu = this._peripheral?.mtu;
+    return Number.isInteger(mtu) && mtu > 23 ? mtu - 3 : 20;
   }
 
   async disconnect() {
