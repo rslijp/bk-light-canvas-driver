@@ -154,7 +154,10 @@ Notes:
   last an hour), or as soon as the API rejects the old one. Alternatively, put a token you fetched
   yourself in `OPENF1_TOKEN`; that one is not refreshed. Without either, the panel shows
   `NO LIVE DATA` once the race starts, and `--replay` still works.
-* **Rate limit:** requests are spaced to stay under OpenF1's 3 requests per second.
+* **Rate limit:** requests are queued, at most 2.5 per second, and capped per rolling minute at
+  OpenF1's limit: 60 when logged in, 30 without an account. If OpenF1 still answers
+  `429 Too Many Requests`, the client waits for the time in `Retry-After`. Without that header it
+  waits 1 s, 2 s, 4 s and so on, up to 30 s, then retries, up to 5 times.
 
 ## API
 

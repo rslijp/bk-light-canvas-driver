@@ -233,6 +233,43 @@ test('OpenF1Client logs in again once when the API answers 401, and reports a fa
   await assert.rejects(bad.get('position'), (err) => err instanceof LiveDataUnavailableError && /login failed: Incorrect/.test(err.message));
 });
 
+test('OpenF1Client caps requests per rolling minute (30 anonymous, 60 logged in)', async () => {
+  let clock = 0;
+  const sent = [];
+  const fetchImpl = async () => { sent.push(clock); return { status: 200, ok: true, json: async () => [] }; };
+  const opts = { fetchImpl, username: undefined, minIntervalMs: 0, now: () => clock, sleep: async (ms) => { clock += ms; } };
+  assert.equal(new OpenF1Client({ ...opts, token: undefined }).maxPerMinute, 30);
+  assert.equal(new OpenF1Client({ ...opts, token: 't' }).maxPerMinute, 60);
+
+  const client = new OpenF1Client({ ...opts, token: undefined, maxPerMinute: 3 });
+  await Promise.all([1, 2, 3, 4, 5].map(() => client.get('x')));
+  assert.deepEqual(sent, [0, 0, 0, 60_000, 60_000]);
+});
+
+test('OpenF1Client backs off on 429: Retry-After first, else exponential, then gives up', async () => {
+  const sleeps = [];
+  let replies = [];
+  const fetchImpl = async () => {
+    const r = replies.shift() ?? { status: 200 };
+    return {
+      status: r.status, ok: r.status < 400,
+      headers: { get: (h) => (h === 'retry-after' ? r.retryAfter ?? null : null) },
+      json: async () => (r.status < 400 ? [{ ok: true }] : { detail: 'Too many requests' }),
+    };
+  };
+  const client = new OpenF1Client({ fetchImpl, token: undefined, username: undefined, minIntervalMs: 0, maxRetries: 3,
+    sleep: async (ms) => { sleeps.push(ms); } });
+
+  replies = [{ status: 429, retryAfter: '7' }, { status: 429 }, { status: 429 }];
+  assert.deepEqual(await client.get('x'), [{ ok: true }]);
+  assert.deepEqual(sleeps, [7000, 2000, 4000]);
+
+  sleeps.length = 0;
+  replies = [{ status: 429 }, { status: 429 }, { status: 429 }, { status: 429 }];
+  await assert.rejects(client.get('x'), /HTTP 429 Too many requests/);
+  assert.deepEqual(sleeps, [1000, 2000, 4000]);
+});
+
 test('RaceFeed: refresh fetches incrementally and snapshot builds standings', async () => {
   const calls = [];
   const fetchImpl = fakeFetch([

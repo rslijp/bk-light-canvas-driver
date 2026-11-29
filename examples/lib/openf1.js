@@ -16,7 +16,13 @@ export class LiveDataUnavailableError extends Error {
 export const OPENF1_TOKEN_URL = 'https://api.openf1.org/token';
 
 /**
- * Rate-limited OpenF1 GET client. The free tier allows 3 requests/second.
+ * Rate-limited OpenF1 GET client.
+ *
+ * OpenF1 allows 3 requests/second and 30/minute without an account, and 6/second and
+ * 60/minute with one. Requests are queued, spaced `minIntervalMs` apart and capped at
+ * `maxPerMinute` in any rolling minute (default 60 when logged in, else 30). When the API
+ * still answers 429 the client waits (Retry-After, else 1 s, 2 s, 4 s ... up to 30 s) and
+ * retries up to `maxRetries` times.
  *
  * Live sessions need an OpenF1 (sponsor) account. Either:
  *  - set OPENF1_USERNAME and OPENF1_PASSWORD: the client exchanges them for an access
@@ -27,19 +33,22 @@ export const OPENF1_TOKEN_URL = 'https://api.openf1.org/token';
 export class OpenF1Client {
   /**
    * @param {{fetchImpl?: typeof fetch, token?: string, username?: string, password?: string,
-   *          minIntervalMs?: number, base?: string, tokenUrl?: string, refreshMarginMs?: number,
+   *          minIntervalMs?: number, maxPerMinute?: number, maxRetries?: number,
+   *          base?: string, tokenUrl?: string, refreshMarginMs?: number,
    *          sleep?: (ms: number) => Promise<void>, now?: () => number}} [opts]
    */
   constructor({ fetchImpl = fetch, token = process.env.OPENF1_TOKEN,
     username = process.env.OPENF1_USERNAME, password = process.env.OPENF1_PASSWORD,
-    minIntervalMs = 400, base = OPENF1_BASE, tokenUrl = OPENF1_TOKEN_URL, refreshMarginMs = 120_000,
+    minIntervalMs = 400, maxPerMinute, maxRetries = 5, base = OPENF1_BASE, tokenUrl = OPENF1_TOKEN_URL, refreshMarginMs = 120_000,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
-    Object.assign(this, { fetchImpl, token, minIntervalMs, base, tokenUrl, refreshMarginMs, sleep, now });
+    Object.assign(this, { fetchImpl, token, minIntervalMs, maxRetries, base, tokenUrl, refreshMarginMs, sleep, now });
     // Keep the credentials off enumerable properties so they never end up in logs.
     Object.defineProperty(this, '_credentials', {
       value: username && password ? { username, password } : null,
     });
     this._tokenExpires = this._credentials ? 0 : Infinity;
+    this.maxPerMinute = maxPerMinute ?? (this._credentials || token ? 60 : 30);
+    this._sent = []; // timestamps of requests in the last minute
     this._next = 0;
     this._queue = Promise.resolve();
   }
@@ -49,9 +58,36 @@ export class OpenF1Client {
     return this._credentials != null;
   }
 
+  /** Wait until both the per-request spacing and the per-minute budget allow a request. */
+  async _throttle() {
+    for (;;) {
+      const t = this.now();
+      while (this._sent.length && this._sent[0] <= t - 60_000) this._sent.shift();
+      const full = this._sent.length >= this.maxPerMinute ? this._sent[0] + 60_000 - t : 0;
+      const wait = Math.max(this._next - t, full);
+      if (wait <= 0) break;
+      await this.sleep(wait);
+    }
+    const t = this.now();
+    this._next = t + this.minIntervalMs;
+    this._sent.push(t);
+  }
+
+  /** How long to wait after a 429: Retry-After (seconds or a date), else exponential. */
+  _backoffMs(res, attempt) {
+    const header = res.headers?.get?.('retry-after');
+    if (header != null) {
+      const secs = Number(header);
+      const ms = Number.isFinite(secs) ? secs * 1000 : Date.parse(header) - Date.now();
+      if (Number.isFinite(ms)) return Math.min(Math.max(ms, 0), 60_000);
+    }
+    return Math.min(1000 * 2 ** attempt, 30_000);
+  }
+
   /** Exchange username/password for an access token (POST /token, form encoded). */
   async _login() {
     const { username, password } = this._credentials;
+    await this._throttle();
     const res = await this.fetchImpl(this.tokenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -81,10 +117,8 @@ export class OpenF1Client {
     const query = filters.map(([k, op, v]) => `${k}${op}${encodeURIComponent(v)}`).join('&');
     const url = `${this.base}/${endpoint}${query ? `?${query}` : ''}`;
     const send = async () => {
-      const wait = this._next - this.now();
-      if (wait > 0) await this.sleep(wait);
-      this._next = this.now() + this.minIntervalMs;
       await this._ensureToken();
+      await this._throttle();
       const headers = { accept: 'application/json' };
       if (this.token) headers.authorization = `Bearer ${this.token}`;
       const res = await this.fetchImpl(url, { headers, signal: AbortSignal.timeout(30_000) });
@@ -92,6 +126,10 @@ export class OpenF1Client {
     };
     const run = async () => {
       let { res, body } = await send();
+      for (let attempt = 0; res.status === 429 && attempt < this.maxRetries; attempt++) {
+        await this.sleep(this._backoffMs(res, attempt)); // too many requests: back off and retry
+        ({ res, body } = await send());
+      }
       if (res.status === 401 && this._credentials) { // token revoked or expired early: log in again once
         this._tokenExpires = 0;
         ({ res, body } = await send());
