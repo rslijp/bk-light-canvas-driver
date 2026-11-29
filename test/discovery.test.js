@@ -74,3 +74,22 @@ test('scan honours an abort signal', async () => {
   await assert.rejects(p, /stop/);
   assert.equal(noble.scanning, false);
 });
+
+test('scan finishing before startScanningAsync settles still stops scanning afterwards', async () => {
+  const noble = new FakeNoble();
+  noble.startScanningAsync = async function () {
+    await new Promise((r) => setTimeout(r, 20));
+    this.scanning = true;
+  };
+  const ac = new AbortController();
+  const p = scan(noble, { timeoutMs: 5000, signal: ac.signal });
+  setTimeout(() => ac.abort(new Error('stop')), 2);
+  await assert.rejects(p, /stop/);
+  assert.equal(noble.scanning, false, 'adapter left scanning');
+});
+
+test('a failing startScanningAsync rejects with TransportError', async () => {
+  const noble = new FakeNoble();
+  noble.startScanningAsync = async () => { throw new Error('adapter busy'); };
+  await assert.rejects(scan(noble, { timeoutMs: 5000 }), /scan failed: adapter busy/);
+});

@@ -135,6 +135,7 @@ export function scan(noble, { timeoutMs, filter = () => true, stopOnFirst = fals
   const run = scanLock.then(() => new Promise((resolve, reject) => {
     const found = new Map();
     let done = false;
+    let started = Promise.resolve();
     const finish = async (err) => {
       if (done) return;
       done = true;
@@ -142,6 +143,8 @@ export function scan(noble, { timeoutMs, filter = () => true, stopOnFirst = fals
       noble.removeListener('discover', onDiscover);
       signal?.removeEventListener('abort', onAbort);
       try {
+        // Stopping before the start has settled would leave the adapter scanning.
+        await started;
         await noble.stopScanningAsync();
       } catch {
         // ignore
@@ -159,9 +162,11 @@ export function scan(noble, { timeoutMs, filter = () => true, stopOnFirst = fals
     if (signal?.aborted) return onAbort();
     signal?.addEventListener('abort', onAbort, { once: true });
     noble.on('discover', onDiscover);
-    Promise.resolve()
+    started = Promise.resolve()
       .then(() => noble.startScanningAsync([], true))
-      .catch((e) => finish(new TransportError(`scan failed: ${e?.message ?? e}`, { cause: e })));
+      .catch((e) => {
+        finish(new TransportError(`scan failed: ${e?.message ?? e}`, { cause: e }));
+      });
   }));
   scanLock = run.catch(() => {});
   return run;
