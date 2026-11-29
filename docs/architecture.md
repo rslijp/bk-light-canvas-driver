@@ -29,7 +29,7 @@ src/
   image/
     crc32.js                  crc32(bytes) – zlib.crc32 or table fallback
     png.js                    encodePngRgb(rgb, w, h) → Uint8Array
-    transform.js              flattenAlpha, rotate, applyBrightness, fitToSize
+    transform.js              flattenAlpha, rotateRgb, applyBrightness, fitRgba
     canvasSource.js           readRgba(source) → {width,height,data}
     pipeline.js               renderFrame(source, opts) → png bytes
   transport/
@@ -134,7 +134,7 @@ class BkLightDisplay extends EventEmitter {
   sendPng(png: Uint8Array): Promise<SyncResult>;   // low level; no transforms
   close(): Promise<void>;                          // idempotent
 
-  static scan(opts?: { timeoutMs?: number; name?: string }): Promise<DeviceInfo[]>;
+  static scan(opts?: { timeoutMs?: number; name?: string; all?: boolean }): Promise<DeviceInfo[]>;  // all: every BLE device
   // events: 'connect', 'disconnect', 'reconnect' (attempt), 'frame' (SyncResult), 'error'
 }
 
@@ -354,7 +354,7 @@ loop:
 * `close()` aborts sleeps, pending waits, writes and connects (an `AbortController` is
   threaded through `sleep`/`expect`/`write`/`connect`), disconnects, and only then awaits the
   in-flight operation, so shutdown is quick even if the BLE stack never answers.
-* Timers come from an injectable `clock` (`{ setTimeout, clearTimeout, now }`), so tests can run with
+* Timers come from an injectable `clock` (`{ setTimeout, clearTimeout }`), so tests can run with
   millisecond timeouts or `node:test` mock timers.
 
 ### 7.3 Concurrency
@@ -424,14 +424,17 @@ WebSocket bridge, Web Bluetooth) can be injected.
    is called (if present). **A stopped noble cannot be restarted in the same process**: open
    the next display before closing the previous one if a program needs several in sequence.
 
-**`MockTransport({ variant, ackDelayMs, behaviour })`** is a scripted device:
+**`MockTransport({ variant = 'ACT1025', ackDelayMs = 0, skipStageTwo = false, autoAck = true, mtu = 185 })`**
+is a scripted device (`variant: 'unknown'` never answers stage 1; `autoAck: false` answers nothing,
+use `notify(bytes)` to inject notifications):
 * It records every write (`writes: {bytes, withResponse}[]`).
 * It auto-responds like the real panel: `HANDSHAKE_FIRST` → stage-1 ACK of the configured
   variant. `HANDSHAKE_SECOND` → stage-2 ACK (or silence if `skipStageTwo`). A frame write
   whose header and CRC are valid → `ACK_STAGE_THREE`.
-* Fault injection: `dropAckOnce(kind)`, `failNextWrite(error)`, `disconnectAfterWrites(n)`,
-  `failConnect(times)`.
-* It can parse received frames back into PNG bytes (`lastPng()`) for end-to-end assertions.
+* Fault injection: `dropAckOnce(kind, times?)`, `failNextWrite(error)`, `hangNextWrite()`,
+  `hangNextConnect()`, `disconnectAfterWrites(n)`, `failConnect(times)`, `simulateDisconnect()`.
+* It can parse received frames back into PNG bytes (`lastPng()`, `frames()`) for end-to-end
+  assertions, and counts connections (`connectCount`).
 
 **`discovery.js`** (pure, unit-tested): `normaliseAddress('31:C3:BD:32:14:7A') → '31c3bd32147a'`.
 `matchPeripheral({id,address,advertisement:{localName}}, selector)` applies the priority
