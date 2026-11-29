@@ -1,0 +1,222 @@
+/**
+ * Protocol state machine on top of a {@link Transport}: connect, handshake once per
+ * connection, send frames and await their ACK, periodic validation. Sends are serialised.
+ * Port of Python `BleDisplaySession`.
+ * @module session/DisplaySession
+ */
+import { EventEmitter } from 'node:events';
+import {
+  HANDSHAKE_FIRST, HANDSHAKE_SECOND, FRAME_VALIDATION, DEFAULTS, toBytes,
+} from '../protocol/constants.js';
+import { AckWatcher, systemClock } from '../protocol/ackWatcher.js';
+import { buildFrame } from '../protocol/frame.js';
+import { assertTransport } from '../transport/Transport.js';
+import {
+  BkLightError, AckTimeoutError, TransportError, DisplayClosedError,
+} from '../errors.js';
+import { noopLogger, hex } from '../log.js';
+
+/**
+ * @typedef {object} SessionOptions
+ * @property {number} [ackTimeoutMs=5000]
+ * @property {number} [handshakeDelayMs=200] pause after each handshake step
+ * @property {number} [frameDelayMs=50] pause after each frame ACK
+ * @property {number} [validationEvery=30] send FRAME_VALIDATION every N frames, 0 disables
+ * @property {number} [maxRetries=3] retries after the first attempt
+ * @property {number} [reconnectDelayMs=2000]
+ * @property {'withResponse'|'withoutResponse'} [frameWrite='withResponse']
+ * @property {import('../protocol/ackWatcher.js').Clock} [clock]
+ * @property {import('../log.js').Logger} [logger]
+ */
+
+/** Drives one panel through a transport. Emits `connect`, `disconnect`, `reconnect`. */
+export class DisplaySession extends EventEmitter {
+  /**
+   * @param {import('../transport/Transport.js').Transport} transport
+   * @param {SessionOptions} [options]
+   */
+  constructor(transport, options = {}) {
+    super();
+    assertTransport(transport);
+    const o = { ...DEFAULTS, frameWrite: 'withResponse', ...stripUndefined(options) };
+    if (o.frameWrite !== 'withResponse' && o.frameWrite !== 'withoutResponse') {
+      throw new RangeError(`frameWrite must be 'withResponse' or 'withoutResponse', got ${o.frameWrite}`);
+    }
+    for (const k of ['ackTimeoutMs', 'handshakeDelayMs', 'frameDelayMs', 'validationEvery', 'maxRetries', 'reconnectDelayMs']) {
+      if (!Number.isFinite(o[k]) || o[k] < 0) throw new RangeError(`${k} must be a number >= 0, got ${o[k]}`);
+    }
+    this.transport = transport;
+    this.options = o;
+    this.clock = o.clock ?? systemClock;
+    this.logger = o.logger ?? noopLogger;
+    this.watcher = new AckWatcher({ clock: this.clock, logger: this.logger });
+    /** True once the handshake completed on the current connection. */
+    this.primed = false;
+    this.framesSinceValidation = 0;
+    this.closed = false;
+    this._abort = new AbortController();
+    this._tail = Promise.resolve();
+    this._unsubscribe = [transport.onNotify((data) => this.watcher.handle(data))];
+  }
+
+  /** Panel variant detected during the handshake. @type {'ACT1026'|'ACT1025'|'unknown'} */
+  get variant() {
+    return this.watcher.variant;
+  }
+
+  /** @type {boolean} */
+  get connected() {
+    return !!this.transport.connected;
+  }
+
+  /**
+   * Connect and handshake now (otherwise this happens on the first frame).
+   * @returns {Promise<void>}
+   */
+  open() {
+    return this._enqueue(() => this._prepare());
+  }
+
+  /**
+   * Send PNG bytes (already in the panel's orientation).
+   * @param {Uint8Array} png
+   * @returns {Promise<void>}
+   */
+  sendPng(png) {
+    return this.sendFrame(buildFrame(png));
+  }
+
+  /**
+   * Send a complete frame (see {@link buildFrame}) and wait for its ACK.
+   * @param {Uint8Array} frame
+   * @returns {Promise<void>}
+   */
+  sendFrame(frame) {
+    return this._enqueue(async () => {
+      await this._prepare();
+      await this._sendOnce(frame);
+    });
+  }
+
+  /**
+   * Abort pending waits and disconnect. Idempotent.
+   * @returns {Promise<void>}
+   */
+  async close() {
+    if (this.closed) return;
+    this.closed = true;
+    const err = new DisplayClosedError('session closed');
+    this._abort.abort(err);
+    this.watcher.failAll(err);
+    await this._tail;
+    for (const off of this._unsubscribe) off();
+    await this._safeDisconnect();
+  }
+
+  _enqueue(task) {
+    if (this.closed) return Promise.reject(new DisplayClosedError('session closed'));
+    const run = this._tail.then(() => {
+      if (this.closed) throw new DisplayClosedError('session closed');
+      return task();
+    });
+    this._tail = run.catch(() => {});
+    return run;
+  }
+
+  async _prepare() {
+    await this._ensureConnected();
+    if (!this.primed) await this._handshake();
+  }
+
+  async _ensureConnected() {
+    if (this.transport.connected) return;
+    try {
+      await this.transport.connect();
+    } catch (err) {
+      throw wrap(err, 'connect failed');
+    }
+    this.primed = false;
+    this.framesSinceValidation = 0;
+    this.logger.info('connected', this.transport.info);
+    this.emit('connect', this.transport.info);
+  }
+
+  async _handshake() {
+    await this._request('stage1', HANDSHAKE_FIRST, false);
+    await this._sleep(this.options.handshakeDelayMs);
+    try {
+      await this._request('stage2', HANDSHAKE_SECOND, false);
+    } catch (err) {
+      if (!(err instanceof AckTimeoutError)) throw err;
+      this.logger.debug('handshake stage two skipped');
+    }
+    await this._sleep(this.options.handshakeDelayMs);
+    this.primed = true;
+  }
+
+  async _sendOnce(frame) {
+    await this._request('frame', frame, this.options.frameWrite === 'withResponse');
+    this.framesSinceValidation++;
+    const every = this.options.validationEvery;
+    if (every > 0 && this.framesSinceValidation >= every) {
+      await this._write(toBytes(FRAME_VALIDATION), false);
+      this.framesSinceValidation = 0;
+    }
+    await this._sleep(this.options.frameDelayMs);
+  }
+
+  /** Arm the ACK expectation, write, then await the ACK (race-free). */
+  async _request(kind, bytes, withResponse) {
+    const exp = this.watcher.expect(kind, this.options.ackTimeoutMs, this._abort.signal);
+    try {
+      await this._write(bytes instanceof Uint8Array ? bytes : toBytes(bytes), withResponse);
+    } catch (err) {
+      exp.cancel();
+      throw err;
+    }
+    await exp.promise;
+  }
+
+  async _write(bytes, withResponse) {
+    this.logger.debug('TX', bytes.length > 32 ? `${hex(bytes.subarray(0, 15))} … (${bytes.length} B)` : hex(bytes));
+    try {
+      await this.transport.write(bytes, { withResponse });
+    } catch (err) {
+      throw wrap(err, 'write failed');
+    }
+  }
+
+  async _safeDisconnect() {
+    this.primed = false;
+    try {
+      await this.transport.disconnect();
+    } catch (err) {
+      this.logger.debug('disconnect error ignored', err);
+    }
+  }
+
+  _sleep(ms) {
+    const signal = this._abort.signal;
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      const onAbort = () => {
+        this.clock.clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = this.clock.setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+}
+
+function wrap(err, message) {
+  if (err instanceof BkLightError) return err;
+  return new TransportError(`${message}: ${err?.message ?? err}`, { cause: err });
+}
+
+function stripUndefined(obj) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+}
