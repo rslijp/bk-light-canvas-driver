@@ -49,9 +49,18 @@ npm install
 * **macOS:** on first use, macOS asks for Bluetooth permission for the app running Node
   (Terminal, iTerm2, VS Code…). If it never asks, enable it in
   *System Settings → Privacy & Security → Bluetooth*.
-* **Linux (no root):** use the BlueZ D-Bus binding: `npm install dbus-next` and run with
-  `NOBLE_BINDINGS=dbus`. The default HCI binding needs a one-time
-  `sudo setcap cap_net_raw,cap_net_admin+eip $(readlink -f $(which node))`.
+* **Linux / Raspberry Pi (no root):** the driver uses the BlueZ D-Bus binding automatically.
+  `dbus-next` is installed as an optional dependency, and the driver sets `NOBLE_BINDINGS=dbus`
+  unless you set it yourself. Your user needs to be in the `bluetooth` group, which is the
+  default on Raspberry Pi OS. Check with `groups`. Make sure the adapter is on:
+
+  ```bash
+  bluetoothctl show        # look for "Powered: yes"
+  rfkill list bluetooth    # "Soft blocked: yes" → sudo rfkill unblock bluetooth (once)
+  ```
+
+  To use noble's raw HCI binding instead, set `NOBLE_BINDINGS=hci` and run
+  `sudo setcap cap_net_raw,cap_net_admin+eip $(readlink -f $(which node))` once.
 
 ## Quick start
 
@@ -236,6 +245,7 @@ frames cost nothing. Flat colours compress best. Measure on your hardware with
 | Symptom | Fix |
 |---|---|
 | `BluetoothUnavailableError` (`unauthorized`) | Grant Bluetooth permission to your terminal app (macOS), or use the D-Bus binding (Linux). |
+| `Bluetooth adapter not ready` on Linux / Raspberry Pi | Check `bluetoothctl show` (Powered: yes), `rfkill list bluetooth` (not blocked), and that `groups` lists `bluetooth`. Reinstall with optional deps (`npm install`) so `dbus-next` is present. The error message names the binding in use. |
 | `DeviceNotFoundError` | Panel powered? Not connected to the phone app? Run `npx bk-light-scan --all`. If the panel vanishes mid-run, a `sync()` fails after `1 + maxRetries` connection attempts (≈ 30 s with defaults); lower `maxRetries` / `reconnectDelayMs` to fail faster. |
 | `AckTimeoutError` (`stage1`) | Unknown firmware variant, or another client holds the panel. Try `BK_LIGHT_DEBUG=1`. |
 | Frames time out on long writes | Try a larger `frameDelayMs`, and keep content flat so PNGs stay small. |

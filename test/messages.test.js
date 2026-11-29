@@ -1,7 +1,7 @@
 // Regression: error messages give platform-appropriate, actionable help.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stateHelp, loadNoble } from '../src/transport/NobleTransport.js';
+import { stateHelp, loadNoble, chooseLinuxBinding } from '../src/transport/NobleTransport.js';
 import { DependencyMissingError } from '../src/errors.js';
 
 test('unauthorized help is platform-specific', () => {
@@ -34,4 +34,33 @@ test('DependencyMissingError: installed but the native binding failed to load', 
   await assert.rejects(loadNoble(importer), (e) =>
     e instanceof DependencyMissingError && e.cause === dlopen &&
     /@stoprocent\/noble is installed but failed to load/.test(e.message) && /incompatible architecture/.test(e.message));
+});
+
+test('Linux timeouts and power problems list the Raspberry Pi checks', () => {
+  for (const state of ['unknown', 'poweredOff', 'unsupported']) {
+    const help = stateHelp(state, 'linux');
+    assert.match(help, /bluetoothctl show/);
+    assert.match(help, /rfkill unblock bluetooth/);
+    assert.match(help, /npm install dbus-next/);
+    assert.match(help, /bluetooth` group/);
+  }
+  assert.doesNotMatch(stateHelp('poweredOff', 'darwin'), /bluetoothctl/);
+});
+
+test('chooseLinuxBinding prefers D-Bus on Linux unless the user picked a binding', () => {
+  const env = {};
+  assert.equal(chooseLinuxBinding({ platform: 'linux', env, hasDbus: () => true }), 'dbus');
+  assert.equal(env.NOBLE_BINDINGS, 'dbus');
+
+  const noDbus = {};
+  assert.equal(chooseLinuxBinding({ platform: 'linux', env: noDbus, hasDbus: () => false }), 'hci');
+  assert.equal(noDbus.NOBLE_BINDINGS, undefined);
+
+  const chosen = { NOBLE_BINDINGS: 'HCI' };
+  assert.equal(chooseLinuxBinding({ platform: 'linux', env: chosen, hasDbus: () => true }), 'hci');
+  assert.equal(chosen.NOBLE_BINDINGS, 'HCI');
+
+  const mac = {};
+  assert.equal(chooseLinuxBinding({ platform: 'darwin', env: mac, hasDbus: () => true }), undefined);
+  assert.equal(mac.NOBLE_BINDINGS, undefined);
 });

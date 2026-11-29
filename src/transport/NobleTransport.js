@@ -9,6 +9,7 @@ import {
   BkLightError, DependencyMissingError, BluetoothUnavailableError, DeviceNotFoundError, TransportError,
 } from '../errors.js';
 import { noopLogger } from '../log.js';
+import { createRequire } from 'node:module';
 
 /** Packages tried in order by {@link loadNoble}. */
 export const NOBLE_PACKAGES = Object.freeze(['@stoprocent/noble', '@abandonware/noble']);
@@ -59,6 +60,31 @@ function useNoble(noble) {
   return noble;
 }
 
+const requireHere = createRequire(import.meta.url);
+const dbusInstalled = () => {
+  try {
+    requireHere.resolve('dbus-next');
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * On Linux, noble defaults to raw HCI sockets, which need root or a `setcap` on node. The
+ * BlueZ D-Bus binding works as a normal user (in the `bluetooth` group, the default on
+ * Raspberry Pi OS). Pick it when the user did not choose a binding and `dbus-next` is
+ * installed. Must run before noble is imported: noble reads NOBLE_BINDINGS on import.
+ * @returns {string|undefined} the binding that will be used, when known
+ */
+export function chooseLinuxBinding({ platform = process.platform, env = process.env, hasDbus = dbusInstalled } = {}) {
+  if (platform !== 'linux') return undefined;
+  if (env.NOBLE_BINDINGS) return env.NOBLE_BINDINGS.toLowerCase();
+  if (!hasDbus()) return 'hci';
+  env.NOBLE_BINDINGS = 'dbus';
+  return 'dbus';
+}
+
 /**
  * Import noble lazily: `@stoprocent/noble`, then `@abandonware/noble`.
  * The result is cached when the default importer is used.
@@ -68,6 +94,7 @@ function useNoble(noble) {
  */
 export async function loadNoble(importer = defaultImporter) {
   if (importer === defaultImporter && cachedNoble) return cachedNoble;
+  chooseLinuxBinding();
   const errors = [];
   for (const pkg of NOBLE_PACKAGES) {
     try {
@@ -103,6 +130,14 @@ const MAC_PERMISSION =
   'Open System Settings → Privacy & Security → Bluetooth and enable the app running Node ' +
   '(Terminal, iTerm2, VS Code…), then run again.';
 
+const linuxChecks = (binding = process.env.NOBLE_BINDINGS || 'hci') =>
+  'On Linux (e.g. Raspberry Pi) check: ' +
+  '1) the adapter is up: `bluetoothctl show` says "Powered: yes" (else `bluetoothctl power on`; ' +
+  'if `rfkill list bluetooth` says "Soft blocked: yes", run `sudo rfkill unblock bluetooth` once); ' +
+  '2) the no-root BlueZ D-Bus binding is used: `npm install dbus-next` ' +
+  `(binding in use: ${binding}); ` +
+  '3) your user is in the `bluetooth` group: `groups` (else `sudo usermod -aG bluetooth $USER` once and log in again).';
+
 /**
  * Human-readable help for a noble adapter state that prevents use.
  * @param {string} state `unauthorized`, `poweredOff`, `unsupported`, or anything else for a timeout
@@ -119,15 +154,21 @@ export function stateHelp(state, platform = process.platform) {
       return 'Bluetooth access denied. Use the BlueZ D-Bus binding (NOBLE_BINDINGS=dbus, npm install dbus-next), ' +
         'or grant node raw HCI access once: sudo setcap cap_net_raw,cap_net_admin+eip $(readlink -f $(which node))';
     case 'poweredOff':
-      return 'Bluetooth is turned off. Turn it on and try again.';
+      return platform === 'linux'
+        ? `Bluetooth is turned off. ${linuxChecks()}`
+        : 'Bluetooth is turned off. Turn it on and try again.';
     case 'unsupported':
-      return 'This machine has no supported Bluetooth LE adapter.';
+      return platform === 'linux'
+        ? `No usable Bluetooth LE adapter (is bluetoothd running? \`systemctl status bluetooth\`). ${linuxChecks()}`
+        : 'This machine has no supported Bluetooth LE adapter.';
     default: {
       const base = `Bluetooth adapter not ready (state: ${state}).`;
       // On macOS the state stays 'unknown' while the permission prompt is pending or was never shown.
-      return platform === 'darwin' && (state === 'unknown' || !state)
-        ? `${base} macOS may be waiting for Bluetooth permission. ${MAC_PERMISSION}`
-        : base;
+      if (platform === 'darwin' && (state === 'unknown' || !state)) {
+        return `${base} macOS may be waiting for Bluetooth permission. ${MAC_PERMISSION}`;
+      }
+      if (platform === 'linux') return `${base} ${linuxChecks()}`;
+      return base;
     }
   }
 }

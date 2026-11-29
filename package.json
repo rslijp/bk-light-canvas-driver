@@ -40,7 +40,8 @@
     "Puparia (https://github.com/Pupariaa) - original Bk-Light-AppBypass protocol work"
   ],
   "optionalDependencies": {
-    "@stoprocent/noble": "^2.8.0"
+    "@stoprocent/noble": "^2.8.0",
+    "dbus-next": "^0.10.2"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1"
