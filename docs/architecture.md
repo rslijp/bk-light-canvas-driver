@@ -332,12 +332,15 @@ loop:
     emit 'reconnect'; sleep reconnectDelayMs
 ```
 
-* `ensureConnected` itself retries connection up to `maxRetries` (Python `_connect`).
+* *Deviation:* Python's `_connect` has its own retry loop nested inside `send_frame`'s, so a
+  vanished panel costs `(1 + maxRetries)²` scans (≈ 2 min with defaults) before an error.
+  Here `ensureConnected` retries on its own only in `open()`; inside the loop above it makes a
+  single attempt, so every operation gives up after `1 + maxRetries` connection attempts
+  (≈ 4 × (scan 6 s + backoff 2 s) ≈ 30 s with defaults).
 * `DeviceNotFoundError` is retryable: Python raises `BleakError("... was not found")` from
   `_connect`, which both retry loops catch. This is what lets a power-cycled panel recover.
 * `session.open()` (used by `BkLightDisplay.connect`) mirrors Python `__aenter__`: it runs
-  `ensureConnected` alone first (so a missing panel fails after `1 + maxRetries` scans, not
-  `(1 + maxRetries)²`), then the handshake under the retry loop.
+  `ensureConnected` (with its retries) first, then the handshake under the retry loop.
 * Errors thrown by a transport's `connect`/`write` that are not `BkLightError`s are wrapped in
   `TransportError` (with `cause`) and therefore retried. This is close to Python, whose generic
   `except Exception` branch retries everything. A transport can opt out by throwing a

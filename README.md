@@ -143,7 +143,7 @@ frames cost nothing. Flat colours compress best. Measure on your hardware with
 | Symptom | Fix |
 |---|---|
 | `BluetoothUnavailableError` (`unauthorized`) | Grant Bluetooth permission to your terminal app (macOS), or use the D-Bus binding (Linux). |
-| `DeviceNotFoundError` | Panel powered? Not connected to the phone app? Run `npx bk-light-scan --all`. |
+| `DeviceNotFoundError` | Panel powered? Not connected to the phone app? Run `npx bk-light-scan --all`. If the panel vanishes mid-run, a `sync()` fails after `1 + maxRetries` connection attempts (≈ 30 s with defaults); lower `maxRetries` / `reconnectDelayMs` to fail faster. |
 | `AckTimeoutError` (`stage1`) | Unknown firmware variant, or another client holds the panel. Try `BK_LIGHT_DEBUG=1`. |
 | Frames time out on long writes | Try a larger `frameDelayMs`, and keep content flat so PNGs stay small. |
 | `DependencyMissingError` | `npm install @stoprocent/noble`. |

@@ -257,8 +257,10 @@ test('maxRetries 0: a single attempt and no reconnect event', async () => {
   await session.close();
 });
 
-test('connect attempts: open() makes 1+maxRetries, sendFrame (1+maxRetries)^2 like Python', async () => {
-  for (const [method, expected] of [['open', 2], ['send', 4]]) {
+// Deliberate deviation: Python nests _connect's retry loop inside send_frame's, giving
+// (1+maxRetries)^2 attempts; we make 1+maxRetries in both cases (bounded time-to-fail).
+test('connect attempts: open() and sendFrame both make 1+maxRetries', async () => {
+  for (const [method, expected] of [['open', 2], ['send', 2]]) {
     const transport = new MockTransport();
     let attempts = 0;
     const real = transport.connect.bind(transport);

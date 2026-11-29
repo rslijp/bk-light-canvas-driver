@@ -146,7 +146,9 @@ export class DisplaySession extends EventEmitter {
     const { maxRetries, reconnectDelayMs } = this.options;
     for (let attempt = 1; ; attempt++) {
       try {
-        await this._ensureConnected();
+        // single connect attempt: this loop already retries (Python nests a second
+        // loop here, giving (1+maxRetries)² scans before a vanished panel is reported)
+        await this._ensureConnected({ retry: false });
         if (!this.primed) await this._handshake();
         return await task();
       } catch (err) {
@@ -161,16 +163,20 @@ export class DisplaySession extends EventEmitter {
     }
   }
 
-  /** Python `_connect`: its own `1 + maxRetries` connection attempts. */
-  async _ensureConnected() {
+  /**
+   * Python `_connect`: `1 + maxRetries` connection attempts, or a single one with
+   * `retry: false` (used inside {@link DisplaySession#_withRetry}).
+   */
+  async _ensureConnected({ retry = true } = {}) {
     if (this.transport.connected) return;
+    const maxAttempts = retry ? 1 + this.options.maxRetries : 1;
     for (let attempt = 1; ; attempt++) {
       try {
         await this._connectOnce();
         break;
       } catch (e) {
         const err = this.closed ? new DisplayClosedError('session closed') : wrap(e, 'connect failed');
-        if (!isRetryable(err) || attempt > this.options.maxRetries) {
+        if (!isRetryable(err) || attempt >= maxAttempts) {
           await this._safeDisconnect();
           throw err;
         }
