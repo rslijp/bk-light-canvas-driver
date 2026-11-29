@@ -73,7 +73,7 @@ Dependency rule: arrows point downward only. `image/` and `protocol/` import not
 
 | Module | Responsibility | Pure? |
 |---|---|---|
-| `protocol/constants.js` | All magic bytes (frozen `Uint8Array`s) and default timings. Single source of truth. | yes |
+| `protocol/constants.js` | All magic bytes (frozen plain number arrays, because a `Uint8Array` with elements cannot be frozen; `toBytes()` copies one into a `Uint8Array` for writing) and default timings. Single source of truth. | yes |
 | `protocol/frame.js` | `buildFrame(png)`: header + CRC32 + payload. Validates length ≤ 65 520. | yes |
 | `protocol/ackWatcher.js` | Receives every notification, classifies it (`stage1`, `stage2`, `frame`, `unknown`), and resolves pending expectations. Records the detected panel variant. | yes (timers injected) |
 | `image/crc32.js` | CRC-32 (IEEE, as `binascii.crc32` / zlib). | yes |
