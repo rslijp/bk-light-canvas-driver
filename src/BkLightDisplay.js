@@ -94,7 +94,8 @@ function validate(o) {
 
 /**
  * A connected panel. Events: `connect`, `disconnect`, `reconnect`, `frame` (SyncResult),
- * `error` (only emitted when a listener is attached).
+ * `error` (only emitted when a listener is attached, never for `close()`). Exceptions thrown
+ * by `frame`/`error` listeners are logged and swallowed.
  */
 export class BkLightDisplay extends EventEmitter {
   /**
@@ -128,7 +129,7 @@ export class BkLightDisplay extends EventEmitter {
     try {
       await session.open();
       const size = resolvePanelSize(session.variant, o.width, o.height);
-      return new BkLightDisplay(session, { ...o, panelWidth: size.width, panelHeight: size.height });
+      return new BkLightDisplay(session, { ...o, logger, panelWidth: size.width, panelHeight: size.height });
     } catch (err) {
       await session.close();
       throw err;
@@ -162,6 +163,7 @@ export class BkLightDisplay extends EventEmitter {
     this.fit = o.fit;
     this.coalesce = o.coalesce;
     this.skipUnchanged = o.skipUnchanged;
+    this.logger = o.logger;
     this._closed = false;
     this._queue = [];
     this._pumping = false;
@@ -259,7 +261,7 @@ export class BkLightDisplay extends EventEmitter {
         for (const old of this._queue.splice(0)) old.resolve(this._result(old, 'superseded'));
       }
       this._queue.push(job);
-      this._pump();
+      this._pump().catch((err) => this.logger?.warn?.('frame pump failed', err));
     });
   }
 
@@ -273,20 +275,36 @@ export class BkLightDisplay extends EventEmitter {
           job.resolve(this._result(job, 'unchanged'));
           continue;
         }
+        let error = null;
         try {
           await this.session.sendPng(job.png);
           this._lastSent = job.png;
-          const result = this._result(job, 'sent');
-          job.resolve(result);
-          this.emit('frame', result);
         } catch (err) {
           this._lastSent = null;
-          job.reject(err);
-          if (this.listenerCount('error') > 0) this.emit('error', err);
+          error = err;
+        }
+        // Settle and emit outside the send try-block: a throwing listener must not turn a
+        // sent frame into a failure, and must not stop the pump.
+        if (error) {
+          job.reject(error);
+          if (!(error instanceof DisplayClosedError)) this._emitSafely('error', error);
+        } else {
+          const result = this._result(job, 'sent');
+          job.resolve(result);
+          this._emitSafely('frame', result);
         }
       }
     } finally {
       this._pumping = false;
+    }
+  }
+
+  _emitSafely(event, value) {
+    if (event === 'error' && this.listenerCount('error') === 0) return;
+    try {
+      this.emit(event, value);
+    } catch (err) {
+      this.logger?.warn?.(`'${event}' listener threw`, err);
     }
   }
 
