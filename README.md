@@ -1,15 +1,160 @@
 # bk-light-canvas-driver
 
 Draw on an HTML5-canvas-compatible surface in Node.js and push it to a
-BK-Light LED matrix panel (advertised as `LED_BLE_*`) with one call:
-`await display.sync(canvas)`.
+BK-Light LED matrix panel (advertised as `LED_BLE_*`, 64×16 ACT1025 or 32×32 ACT1026)
+with one call: `await display.sync(canvas)`.
 
 > **BLE, not USB.** The panel is driven over Bluetooth Low Energy. Its USB cable
 > only supplies power. Bluetooth must be on, and on macOS your terminal app needs
 > Bluetooth permission once (no root needed).
 
-Status: work in progress. See [`docs/`](docs/) for the feasibility study,
-architecture and implementation plan.
+Pure JavaScript (ESM, Node ≥ 20). The only runtime dependency is the optional
+[`@stoprocent/noble`](https://www.npmjs.com/package/@stoprocent/noble), loaded lazily.
+Design documents: [`docs/`](docs/) ([feasibility](docs/feasibility.md),
+[architecture](docs/architecture.md), [implementation plan](docs/implementation-plan.md)).
 
-Port of [Bk-Light-AppBypass](https://github.com/Pupariaa/Bk-Light-AppBypass)
-by Puparia, MIT License.
+## Install
+
+```sh
+npm install bk-light-canvas-driver @napi-rs/canvas
+```
+
+* `@stoprocent/noble` installs as an optional dependency with prebuilt binaries for
+  macOS, Linux and Windows. No compiler or `sudo` is needed. If it is missing, `connect()`
+  throws `DependencyMissingError` naming the package to install.
+* Any canvas works (duck-typed: `width`, `height`, `getContext('2d').getImageData()`, or an
+  `ImageData`-like `{width, height, data}`). `@napi-rs/canvas` is recommended: prebuilt, no system libs.
+* **macOS:** on first use, macOS asks for Bluetooth permission for the app running Node
+  (Terminal, iTerm2, VS Code…). If it never asks, enable it in
+  *System Settings → Privacy & Security → Bluetooth*.
+* **Linux (no root):** use the BlueZ D-Bus binding: `npm install dbus-next` and run with
+  `NOBLE_BINDINGS=dbus`. The default HCI binding needs a one-time
+  `sudo setcap cap_net_raw,cap_net_admin+eip $(readlink -f $(which node))`.
+
+## Quick start
+
+```js
+import { createCanvas } from '@napi-rs/canvas';
+import { BkLightDisplay } from 'bk-light-canvas-driver';
+
+const display = await BkLightDisplay.connect({ name: 'LED_BLE_', brightness: 0.3 });
+const canvas = createCanvas(display.width, display.height);
+const ctx = canvas.getContext('2d');
+
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.fillStyle = '#0fa';
+ctx.font = '12px sans-serif';
+ctx.fillText('Hi!', 2, 12);
+
+await display.sync(canvas);
+await display.close();
+```
+
+Find your panel (name, id, address, RSSI) and pin it by `id` on macOS, where
+CoreBluetooth hides MAC addresses:
+
+```sh
+npx bk-light-scan            # --all to list every BLE device, --json for scripts
+```
+
+Examples (add `--mock` to dry-run without a panel):
+
+```sh
+node examples/hello-canvas.js --brightness 0.3   # corner markers + text
+node examples/clock.js                           # animation, coalescing, reconnects
+node examples/benchmark.js --frames 30           # fps for flat vs noisy content
+```
+
+## API
+
+### `BkLightDisplay.connect(options) → Promise<BkLightDisplay>`
+
+Scans, connects, performs the handshake and detects the panel size.
+
+| Option | Default | Notes |
+|---|---|---|
+| `id` | — | CoreBluetooth UUID (macOS) or noble id. Highest priority. |
+| `address` | `env.BK_LIGHT_ADDRESS` | MAC address, any separator. Not available on macOS. |
+| `name` | `'LED_BLE_'` | Advertised name prefix, used when no `id`/`address`. |
+| `width`, `height` | from variant | Physical size. ACT1025 → 64×16, ACT1026 → 32×32. |
+| `brightness` | `1` | `0` black … `1` unchanged; `> 1` brightens and clamps. |
+| `rotation` | `0` | `0 \| 90 \| 180 \| 270`, counter-clockwise. |
+| `fit` | `'exact'` | `'exact'` rejects a wrong canvas size; `'crop'` crops/pads top-left. |
+| `coalesce` | `true` | Latest wins for overlapping `sync()` calls. `false` = FIFO. |
+| `skipUnchanged` | `true` | Don't resend identical frames. |
+| `transport` | `NobleTransport` | Inject `MockTransport` (tests, dry runs) or your own. |
+| `ackTimeoutMs` | `5000` | Per-ACK timeout. |
+| `handshakeDelayMs` | `200` | Pause after each handshake step. |
+| `frameDelayMs` | `50` | Pause after each frame ACK (Python default: 200). |
+| `validationEvery` | `30` | Send the validation packet every N frames (`0` = never). |
+| `maxRetries` | `3` | Retries after the first attempt, with reconnect + re-handshake. |
+| `reconnectDelayMs` | `2000` | Backoff between attempts. |
+| `scanTimeoutMs` | `6000` | Per scan. |
+| `frameWrite` | `'withResponse'` | Escape hatch: `'withoutResponse'`. |
+| `logger` | env | `{debug, info, warn}`. `BK_LIGHT_DEBUG=1` logs TX/RX hex to stderr. |
+
+### Instance
+
+| Member | Description |
+|---|---|
+| `width`, `height` | Logical canvas size for `sync()` (swapped at 90°/270°). |
+| `panelWidth`, `panelHeight` | Physical size. |
+| `variant` | `'ACT1025' \| 'ACT1026' \| 'unknown'`. |
+| `brightness`, `rotation` | Settable at any time. |
+| `connected` | Current link state. |
+| `sync(canvas)` | Snapshots pixels synchronously, renders and sends. Resolves `{status, bytes, durationMs}` with status `'sent' \| 'superseded' \| 'unchanged'`. |
+| `sendPng(png)` | Send PNG bytes as they are (panel orientation, no transforms). |
+| `close()` | Disconnect. Idempotent. Later calls reject with `DisplayClosedError`. |
+| `BkLightDisplay.scan({timeoutMs, name, all})` | List nearby panels. |
+| events | `connect`, `disconnect`, `reconnect` (`{attempt, error}`), `frame`, `error`. |
+
+Errors all extend `BkLightError` and have a `code`: `DependencyMissingError`,
+`BluetoothUnavailableError`, `DeviceNotFoundError`, `AckTimeoutError` (`stage`),
+`TransportError`, `SizeMismatchError`, `DisplayClosedError`.
+
+Lower-level building blocks are exported too: `DisplaySession`, `MockTransport`,
+`NobleTransport`, `Transport`, `buildFrame`, `parseFrame`, `encodePngRgb`, `renderFrame`,
+`crc32`, `constants`.
+
+## Differences from the Python original
+
+* **Alpha:** semi-transparent pixels are composited over black. Pillow's
+  `convert("RGB")` drops alpha, which would show them at full strength.
+* **Rotation on non-square panels:** at 90°/270° you draw on a canvas of the swapped size
+  (16×64 for a 64×16 panel), which is rotated losslessly. Pillow's `rotate(expand=False)`
+  would crop to a 16×16 centre square. 0°/180° and square panels behave exactly like Pillow.
+* **Size mismatch:** a wrong-sized canvas throws `SizeMismatchError` instead of being
+  resized (scaling pixel art blurs it). Use `display.width/height` or `fit: 'crop'`.
+* Devices are selected by `id`/`name` as well as by address (macOS has no MAC addresses).
+
+## Throughput
+
+Each frame is one acknowledged BLE write of ~100 B–3 kB plus a device ACK. Expect
+**a few frames per second** for flat colours and text, and well under that for noisy
+images. It is not a video link. Coalescing keeps the panel current under load, and unchanged
+frames cost nothing. Flat colours compress best. Measure on your hardware with
+`examples/benchmark.js`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `BluetoothUnavailableError` (`unauthorized`) | Grant Bluetooth permission to your terminal app (macOS), or use the D-Bus binding (Linux). |
+| `DeviceNotFoundError` | Panel powered? Not connected to the phone app? Run `npx bk-light-scan --all`. |
+| `AckTimeoutError` (`stage1`) | Unknown firmware variant, or another client holds the panel. Try `BK_LIGHT_DEBUG=1`. |
+| Frames time out on long writes | Try `frameWrite: 'withoutResponse'` or a larger `frameDelayMs`. |
+| `DependencyMissingError` | `npm install @stoprocent/noble`. |
+
+## Development
+
+```sh
+npm test                            # unit tests, no hardware, no native deps needed
+BK_LIGHT_HW=1 npm run test:hw       # opt-in, talks to a real panel
+```
+
+## License and attribution
+
+MIT. See [LICENSE](LICENSE).
+Based on Bk-Light-AppBypass, Copyright (c) 2025 Puparia (Pupariaa), MIT License.
+The protocol constants and session behaviour are ported from that project.
