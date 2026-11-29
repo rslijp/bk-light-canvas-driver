@@ -369,7 +369,8 @@ class Transport {
   async write(bytes, opts) {}
   /** @param {(data: Uint8Array) => void} cb  @returns {() => void} unsubscribe */
   onNotify(cb) {}
-  /** @param {(reason?: Error) => void} cb  @returns {() => void} unsubscribe */
+  /** Unexpected link loss only; a requested disconnect() does not fire it.
+   *  @param {(reason?: Error) => void} cb  @returns {() => void} unsubscribe */
   onDisconnect(cb) {}
   /** @type {boolean} */ get connected() {}
   /** @type {{id?:string,address?:string,name?:string,mtu?:number}} */ get info() {}
