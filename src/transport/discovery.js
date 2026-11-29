@@ -46,6 +46,45 @@ export function normaliseUuid(uuid) {
 }
 
 /**
+ * Normalise a peripheral id for comparison: lower-case, dashes removed
+ * (CoreBluetooth UUIDs are printed with dashes by bleak, without by some noble versions).
+ * @param {string|null|undefined} id
+ * @returns {string}
+ */
+export function normaliseId(id) {
+  return typeof id === 'string' ? id.toLowerCase().replace(/-/g, '') : '';
+}
+
+/** True for a 48-bit MAC address (12 hex digits after removing separators). */
+export function isMacAddress(value) {
+  return typeof value === 'string' && /^[0-9a-f]{12}$/.test(value.toLowerCase().replace(/[:\-_. ]/g, ''));
+}
+
+/**
+ * Build a selector from user options and the environment.
+ * - `BK_LIGHT_ADDRESS` is used only when no `id`, `address` or `name` is passed.
+ * - An address that is not a MAC (e.g. a CoreBluetooth UUID, as bleak users on macOS have)
+ *   is treated as an `id`.
+ * @param {Selector} options
+ * @param {Record<string, string|undefined>} [env=process.env]
+ * @returns {Selector}
+ */
+export function resolveSelector({ id, address, name } = {}, env = process.env) {
+  if (id === undefined && address === undefined && name === undefined && env.BK_LIGHT_ADDRESS) {
+    address = env.BK_LIGHT_ADDRESS;
+  }
+  if (address !== undefined && !isMacAddress(address)) {
+    id ??= address;
+    address = undefined;
+  }
+  const sel = {};
+  if (id !== undefined) sel.id = id;
+  if (address !== undefined) sel.address = address;
+  if (name !== undefined) sel.name = name;
+  return sel;
+}
+
+/**
  * Does a noble peripheral match the selector? Priority: `id` > `address` > `name` prefix.
  * @param {{id?: string, uuid?: string, address?: string, advertisement?: {localName?: string}}} peripheral
  * @param {Selector} [selector]
@@ -54,8 +93,8 @@ export function normaliseUuid(uuid) {
 export function matchPeripheral(peripheral, selector = {}) {
   if (!peripheral) return false;
   if (selector.id) {
-    const want = selector.id.toLowerCase();
-    return [peripheral.id, peripheral.uuid].some((v) => typeof v === 'string' && v.toLowerCase() === want);
+    const want = normaliseId(selector.id);
+    return [peripheral.id, peripheral.uuid].some((v) => normaliseId(v) === want);
   }
   if (selector.address) {
     const want = normaliseAddress(selector.address);

@@ -95,8 +95,8 @@ import { BkLightDisplay } from 'bk-light-canvas-driver';
 
 | Option | Type | Default | Notes |
 |---|---|---|---|
-| `id` | string | — | CoreBluetooth UUID (macOS) or noble id. Exact, case-insensitive. |
-| `address` | string | `env.BK_LIGHT_ADDRESS` | MAC, any separator. Not available on macOS. |
+| `id` | string | — | CoreBluetooth UUID (macOS) or noble id. Exact, case-insensitive, dashes ignored. |
+| `address` | string | `env.BK_LIGHT_ADDRESS` | MAC, any separator. Not available on macOS. A value that is not 12 hex digits (a CoreBluetooth UUID, as bleak users on macOS have) is used as `id`. The env var is ignored when `id`, `address` or `name` is passed. |
 | `name` | string | `'LED_BLE_'` | Advertised local name **prefix**. Used if no `id`/`address`. |
 | `width`, `height` | number | from detected variant | Physical panel size. If omitted: ACT1026 → 32×32, ACT1025 → 64×16. If omitted and the variant is unknown, `connect` throws a `BkLightError`. In practice an unknown panel already fails the stage-1 handshake (exact-match ACKs, as in Python). |
 | `brightness` | number 0..1 | `1` | Settable later via `display.brightness = x`. Values > 1 are allowed (Pillow semantics) but clamp per channel. |

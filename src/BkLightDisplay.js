@@ -5,6 +5,7 @@
 import { EventEmitter } from 'node:events';
 import { DisplaySession } from './session/DisplaySession.js';
 import { NobleTransport, scanDevices } from './transport/NobleTransport.js';
+import { resolveSelector } from './transport/discovery.js';
 import { assertTransport } from './transport/Transport.js';
 import { readRgba } from './image/canvasSource.js';
 import { renderRgba, logicalSize } from './image/pipeline.js';
@@ -22,7 +23,8 @@ import { createLogger } from './log.js';
 /**
  * @typedef {object} ConnectOptions
  * @property {string} [id] CoreBluetooth UUID (macOS) or noble id
- * @property {string} [address] MAC address (default `env.BK_LIGHT_ADDRESS`; not on macOS)
+ * @property {string} [address] MAC address (not on macOS). A non-MAC value (CoreBluetooth UUID) is used as `id`.
+ *   Defaults to `env.BK_LIGHT_ADDRESS` when none of `id`/`address`/`name` is given.
  * @property {string} [name='LED_BLE_'] advertised name prefix
  * @property {number} [width] physical panel width (default: from detected variant)
  * @property {number} [height] physical panel height
@@ -109,11 +111,7 @@ export class BkLightDisplay extends EventEmitter {
     validate(o);
     const logger = o.logger ?? createLogger();
     const transport = o.transport ?? new NobleTransport(
-      {
-        id: o.id,
-        address: o.address ?? (o.id ? undefined : process.env.BK_LIGHT_ADDRESS || undefined),
-        name: o.name,
-      },
+      resolveSelector({ id: o.id, address: o.address, name: o.name }),
       { scanTimeoutMs: o.scanTimeoutMs, logger },
     );
     let session;

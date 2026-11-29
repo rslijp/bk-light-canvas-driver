@@ -74,8 +74,8 @@ Scans, connects, performs the handshake and detects the panel size.
 
 | Option | Default | Notes |
 |---|---|---|
-| `id` | — | CoreBluetooth UUID (macOS) or noble id. Highest priority. |
-| `address` | `env.BK_LIGHT_ADDRESS` | MAC address, any separator. Not available on macOS. |
+| `id` | — | CoreBluetooth UUID (macOS) or noble id. Highest priority. Case and dashes ignored. |
+| `address` | `env.BK_LIGHT_ADDRESS` | MAC address, any separator (not on macOS). A UUID here is used as `id`, so a bleak-style `BK_LIGHT_ADDRESS` keeps working. The env var is ignored if `id`, `address` or `name` is passed. |
 | `name` | `'LED_BLE_'` | Advertised name prefix, used when no `id`/`address`. |
 | `width`, `height` | from variant | Physical size. ACT1025 → 64×16, ACT1026 → 32×32. |
 | `brightness` | `1` | `0` black … `1` unchanged; `> 1` brightens and clamps. |

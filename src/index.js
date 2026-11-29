@@ -14,7 +14,7 @@ export { DisplaySession } from './session/DisplaySession.js';
 export { Transport, assertTransport } from './transport/Transport.js';
 export { MockTransport } from './transport/MockTransport.js';
 export { NobleTransport, loadNoble, scanDevices } from './transport/NobleTransport.js';
-export { matchPeripheral, normaliseAddress } from './transport/discovery.js';
+export { matchPeripheral, normaliseAddress, resolveSelector } from './transport/discovery.js';
 export { AckWatcher, classifyAck } from './protocol/ackWatcher.js';
 export { buildFrame, parseFrame } from './protocol/frame.js';
 export { encodePngRgb } from './image/png.js';
