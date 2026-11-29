@@ -81,17 +81,22 @@ export function drawCountdown(ctx, w, h, { title, msLeft, tick }) {
 export function drawStartLights(ctx, w, h, { secondsLeft }) {
   clear(ctx, w, h);
   const lit = litLights(secondsLeft);
-  const unitW = Math.floor((w - 4) / 5) - 2;
-  const gap = Math.floor((w - unitW * 5) / 6);
-  const lamp = Math.min(unitW - 2, Math.floor((h - 3) / 2));
+  // Five units filling the width; lamps as big as the unit allows, stacked up to 4 high.
+  const gap = w >= 64 ? 2 : 1;
+  const unitW = Math.floor((w - 4 * gap) / 5);
+  const left = Math.floor((w - (unitW * 5 + gap * 4)) / 2);
+  const lamp = Math.min(unitW, Math.floor((h - 1) / 2));
+  const rows = Math.min(4, Math.floor(h / (lamp + 1)));
+  const stackH = rows * (lamp + 1) - 1;
+  const top = Math.floor((h - stackH) / 2);
   for (let i = 0; i < 5; i++) {
-    const x = gap + i * (unitW + gap);
+    const x = left + i * (unitW + gap);
     ctx.fillStyle = '#1a1a1a';
-    ctx.fillRect(x, 0, unitW, h);
-    for (let row = 0; row < 2; row++) {
-      const ly = 1 + row * (lamp + 1);
-      const lx = x + Math.floor((unitW - lamp) / 2);
-      ctx.fillStyle = i < lit ? '#ff0000' : '#3a0000';
+    ctx.fillRect(x, Math.max(0, top - 1), unitW, Math.min(h, stackH + 2));
+    const lx = x + Math.floor((unitW - lamp) / 2);
+    ctx.fillStyle = i < lit ? '#ff0000' : '#3a0000';
+    for (let row = 0; row < rows; row++) {
+      const ly = top + row * (lamp + 1);
       ctx.fillRect(lx + 1, ly, lamp - 2, lamp);  // rounded lamp: a plus of two rects
       ctx.fillRect(lx, ly + 1, lamp, lamp - 2);
     }
