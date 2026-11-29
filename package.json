@@ -1,0 +1,39 @@
+{
+  "name": "bk-light-canvas-driver",
+  "version": "0.1.0",
+  "description": "Push HTML5-canvas pixels to BK-Light (LED_BLE_*) LED matrix panels over Bluetooth LE.",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": {
+    "bk-light-scan": "bin/bk-light-scan.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:hw": "BK_LIGHT_HW=1 node --test test/hardware/*.hw.test.js"
+  },
+  "keywords": [
+    "bk-light",
+    "led",
+    "matrix",
+    "ble",
+    "bluetooth",
+    "canvas",
+    "noble"
+  ],
+  "license": "MIT",
+  "optionalDependencies": {
+    "@stoprocent/noble": "^2.8.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1"
+  }
+}
