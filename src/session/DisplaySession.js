@@ -122,7 +122,12 @@ export class DisplaySession extends EventEmitter {
     this._abort.abort(err);
     this.watcher.failAll(err);
     for (const off of this._unsubscribe) off();
-    await this._safeDisconnect();
+    this.primed = false;
+    try {
+      await (typeof this.transport.close === 'function' ? this.transport.close() : this.transport.disconnect());
+    } catch (e) {
+      this.logger.debug('close error ignored', e);
+    }
     await this._tail;
   }
 

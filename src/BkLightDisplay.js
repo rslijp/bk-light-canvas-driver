@@ -116,11 +116,17 @@ export class BkLightDisplay extends EventEmitter {
       },
       { scanTimeoutMs: o.scanTimeoutMs, logger },
     );
-    const session = new DisplaySession(transport, {
+    let session;
+    try {
+      session = new DisplaySession(transport, {
       ackTimeoutMs: o.ackTimeoutMs, handshakeDelayMs: o.handshakeDelayMs, frameDelayMs: o.frameDelayMs,
       validationEvery: o.validationEvery, maxRetries: o.maxRetries, reconnectDelayMs: o.reconnectDelayMs,
       writeTimeoutMs: o.writeTimeoutMs, connectTimeoutMs: o.connectTimeoutMs, frameWrite: o.frameWrite, logger,
-    });
+      });
+    } catch (err) {
+      if (!o.transport) await transport.close();
+      throw err;
+    }
     try {
       await session.open();
       const size = resolvePanelSize(session.variant, o.width, o.height);

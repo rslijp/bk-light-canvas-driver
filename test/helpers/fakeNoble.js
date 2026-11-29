@@ -69,6 +69,9 @@ export class FakeNoble extends EventEmitter {
       for (const p of this.peripherals) if (this.scanning) this.emit('discover', p);
     }, 1);
   }
+  stop() {
+    this.stopped = (this.stopped ?? 0) + 1;
+  }
   async stopScanningAsync() {
     this.scanning = false;
   }

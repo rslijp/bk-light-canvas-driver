@@ -8,6 +8,8 @@
  * - `write(bytes, {withResponse}): Promise<void>`
  * - `onNotify(cb): () => void` — returns an unsubscribe function
  * - `onDisconnect(cb): () => void` — unexpected link loss only
+ * - `close(): Promise<void>` — optional; final disconnect + release of resources, called once
+ *   by `DisplaySession.close()` (falls back to `disconnect()`)
  * - `connected: boolean`, `info: {id?, address?, name?, mtu?}`
  * @module transport/Transport
  */
@@ -49,6 +51,14 @@ export class Transport {
 
   /** @returns {Promise<void>} */
   async disconnect() {}
+
+  /**
+   * Final shutdown; the transport is not reused afterwards. Defaults to `disconnect()`.
+   * @returns {Promise<void>}
+   */
+  async close() {
+    await this.disconnect();
+  }
 
   /**
    * @param {Uint8Array} _bytes

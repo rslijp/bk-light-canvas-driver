@@ -30,3 +30,6 @@ ctx.fillText('Hi!', 3, canvas.height / 2);
 const result = await display.sync(canvas);
 console.log(result);
 await display.close();
+// close() stops noble when it was the last BLE user, so the process exits on its own.
+// Safety net in case a native handle lingers (unref'd: never delays a clean exit).
+setTimeout(() => process.exit(0), 2000).unref();

@@ -16,6 +16,49 @@ export const NOBLE_PACKAGES = Object.freeze(['@stoprocent/noble', '@abandonware/
 const defaultImporter = (m) => import(m);
 let cachedNoble = null;
 
+// noble's native binding keeps the process alive until noble.stop(). We count live users
+// (NobleTransport instances until close(), and running scanDevices() calls) and stop every
+// noble we used once the count drops to zero. A stopped noble cannot be restarted in the
+// same process.
+let liveUsers = 0;
+const usedNobles = new Set();
+const stoppedNobles = new WeakSet();
+
+function retainNoble() {
+  liveUsers++;
+}
+
+function releaseNoble() {
+  liveUsers = Math.max(0, liveUsers - 1);
+  if (liveUsers > 0) return;
+  // Defer one macrotask so `await scan(); connect()` in the same tick keeps noble alive.
+  setImmediate(() => {
+    if (liveUsers > 0) return;
+    for (const n of usedNobles) {
+      if (typeof n.stop === 'function') {
+        try {
+          n.stop();
+        } catch {
+          // ignore
+        }
+      }
+      stoppedNobles.add(n);
+    }
+    usedNobles.clear();
+  });
+}
+
+function useNoble(noble) {
+  if (stoppedNobles.has(noble)) {
+    throw new BkLightError(
+      'noble was stopped after the last BLE user closed; it cannot be restarted in this process. ' +
+        'Keep one display open, or create the next one before closing the previous one.',
+    );
+  }
+  usedNobles.add(noble);
+  return noble;
+}
+
 /**
  * Import noble lazily: `@stoprocent/noble`, then `@abandonware/noble`.
  * The result is cached when the default importer is used.
@@ -86,10 +129,15 @@ export function waitForPoweredOn(noble, timeoutMs = 10_000) {
  * @returns {Promise<import('./discovery.js').DeviceInfo[]>}
  */
 export async function scanDevices({ timeoutMs = DEFAULTS.scanTimeoutMs, name, all = false, noble, importer } = {}) {
-  const n = noble ?? (await loadNoble(importer));
-  await waitForPoweredOn(n);
-  const found = await scan(n, { timeoutMs, filter: all ? () => true : (p) => matchPeripheral(p, { name }) });
-  return found.map(toDeviceInfo).sort((a, b) => (b.rssi || -999) - (a.rssi || -999));
+  retainNoble();
+  try {
+    const n = useNoble(noble ?? (await loadNoble(importer)));
+    await waitForPoweredOn(n);
+    const found = await scan(n, { timeoutMs, filter: all ? () => true : (p) => matchPeripheral(p, { name }) });
+    return found.map(toDeviceInfo).sort((a, b) => (b.rssi || -999) - (a.rssi || -999));
+  } finally {
+    releaseNoble();
+  }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -118,6 +166,8 @@ export class NobleTransport extends Transport {
    */
   constructor(selector = {}, { scanTimeoutMs = DEFAULTS.scanTimeoutMs, poweredOnTimeoutMs = 10_000, logger = noopLogger, noble, importer } = {}) {
     super();
+    retainNoble();
+    this._released = false;
     this.selector = { ...selector };
     this.scanTimeoutMs = scanTimeoutMs;
     this.poweredOnTimeoutMs = poweredOnTimeoutMs;
@@ -143,7 +193,8 @@ export class NobleTransport extends Transport {
   /** @param {{signal?: AbortSignal}} [opts] */
   async connect({ signal } = {}) {
     if (this._connected) return;
-    const noble = this._noble ?? (this._noble = await loadNoble(this._importer));
+    if (this._released) throw new TransportError('transport is closed');
+    const noble = useNoble(this._noble ?? (this._noble = await loadNoble(this._importer)));
     await waitForPoweredOn(noble, this.poweredOnTimeoutMs);
     const [p] = await scan(noble, {
       timeoutMs: this.scanTimeoutMs,
@@ -223,6 +274,17 @@ export class NobleTransport extends Transport {
       await sleep(DEFAULTS.disconnectSettleMs);
     }
     await this._teardown(p);
+  }
+
+  /**
+   * Disconnect and release this transport's hold on noble. When the last live transport
+   * closes, `noble.stop()` is called so the process can exit. Idempotent.
+   */
+  async close() {
+    await this.disconnect();
+    if (this._released) return;
+    this._released = true;
+    releaseNoble();
   }
 
   _cleanup() {

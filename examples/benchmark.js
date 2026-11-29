@@ -38,3 +38,6 @@ for (const [label, make] of [['flat', flat], ['noisy', noisy]]) {
   console.log(`${label.padEnd(6)} ${frames} frames in ${s.toFixed(2)} s → ${(frames / s).toFixed(2)} fps, avg ${Math.round(bytes / frames)} B/frame`);
 }
 await display.close();
+// close() stops noble when it was the last BLE user, so the process exits on its own.
+// Safety net in case a native handle lingers (unref'd: never delays a clean exit).
+setTimeout(() => process.exit(0), 2000).unref();

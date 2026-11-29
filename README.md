@@ -147,6 +147,7 @@ frames cost nothing. Flat colours compress best. Measure on your hardware with
 | `AckTimeoutError` (`stage1`) | Unknown firmware variant, or another client holds the panel. Try `BK_LIGHT_DEBUG=1`. |
 | Frames time out on long writes | Try `frameWrite: 'withoutResponse'` or a larger `frameDelayMs`. |
 | `DependencyMissingError` | `npm install @stoprocent/noble`. |
+| "noble was stopped … cannot be restarted" | Closing the last display stops noble so Node can exit. Open the next display before closing the previous one. |
 
 ## Development
 

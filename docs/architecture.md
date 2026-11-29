@@ -412,6 +412,12 @@ WebSocket bridge, Web Bluetooth) can be injected.
 5. `write(bytes, {withResponse})` calls `writeChar.writeAsync(Buffer.from(bytes), !withResponse)`.
    Note noble's inverted flag (`withoutResponse`).
 6. `disconnect()` unsubscribes (ignoring errors), waits 100 ms (as Python does), then calls `disconnectAsync()`.
+   It is used by the retry path and keeps noble running.
+7. `close()` (called once by `DisplaySession.close()`) disconnects and releases the
+   transport's hold on noble. noble's native binding keeps the process alive, so when the
+   last live user (open `NobleTransport` or running `scanDevices()`) goes away, `noble.stop()`
+   is called (if present). **A stopped noble cannot be restarted in the same process**: open
+   the next display before closing the previous one if a program needs several in sequence.
 
 **`MockTransport({ variant, ackDelayMs, behaviour })`** is a scripted device:
 * It records every write (`writes: {bytes, withResponse}[]`).
