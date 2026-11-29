@@ -145,7 +145,8 @@ export class RaceRenderer {
   draw(ctx, w, h, { rows, status, leaderLap, tick, nowMs }) {
     clear(ctx, w, h);
     const wide = w >= 2 * h;
-    const ys = wide ? [0, 6, 11] : [0, 11, 22];
+    // Wide: 5-px rows with the blank line at the bottom, since some panels drop the last row.
+    const ys = wide ? [0, 5, 10] : [0, 11, 22];
     rows.slice(0, 3).forEach((r, i) => {
       const y = ys[i];
       const flashing = (this.flashUntil.get(r.number) ?? 0) > nowMs;
@@ -165,7 +166,7 @@ export class RaceRenderer {
       const ry = wide ? y : y + 6;
       if (i === 0) {
         const label = status === 'SC' || status === 'VSC' || status === 'RED' ? status : null;
-        if (label && tick % 4 < 3) drawText(ctx, label, 26, y, status === 'RED' ? '#ff0000' : '#ffd000');
+        if (label && tick % 4 < 3) drawText(ctx, label, 25, y, status === 'RED' ? '#ff0000' : '#ffd000');
         drawTextRight(ctx, leaderLap > 0 ? `LAP ${leaderLap}` : 'GRID', w, ry, '#00d0ff');
       } else {
         const t = this.trend.get(r.number) ?? 0;
