@@ -98,7 +98,7 @@ import { BkLightDisplay } from 'bk-light-canvas-driver';
 | `id` | string | — | CoreBluetooth UUID (macOS) or noble id. Exact, case-insensitive. |
 | `address` | string | `env.BK_LIGHT_ADDRESS` | MAC, any separator. Not available on macOS. |
 | `name` | string | `'LED_BLE_'` | Advertised local name **prefix**. Used if no `id`/`address`. |
-| `width`, `height` | number | from detected variant | Physical panel size. If omitted: ACT1026 → 32×32, ACT1025 → 64×16. If omitted and the variant is unknown, `connect` throws. |
+| `width`, `height` | number | from detected variant | Physical panel size. If omitted: ACT1026 → 32×32, ACT1025 → 64×16. If omitted and the variant is unknown, `connect` throws a `BkLightError`. In practice an unknown panel already fails the stage-1 handshake (exact-match ACKs, as in Python). |
 | `brightness` | number 0..1 | `1` | Settable later via `display.brightness = x`. Values > 1 are allowed (Pillow semantics) but clamp per channel. |
 | `rotation` | 0 \| 90 \| 180 \| 270 | `0` | Counter-clockwise, like Pillow `Image.rotate`. Settable later. |
 | `fit` | `'exact'` \| `'crop'` | `'exact'` | See §6.4. |
@@ -364,6 +364,11 @@ loop:
 * `skipUnchanged`: if the PNG bytes equal the last successfully sent PNG, resolve
   `{status:'unchanged'}` without I/O. The cache is cleared on reconnect, so the first frame
   after a reconnect is always sent.
+  The comparison is made when a frame is dispatched (not when `sync()` is called), so it is
+  always against what the panel is actually showing. The cache is also cleared on disconnect
+  and after a failed frame.
+* `'error'` events are emitted only when a listener is attached (an unhandled `'error'`
+  would throw); the failing `sync()` promise always rejects.
 
 ## 8. Transport interface
 
