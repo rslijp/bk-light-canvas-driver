@@ -3,7 +3,7 @@
  * connection, send frames and await their ACK, periodic validation. Sends are serialised.
  * Port of Python `BleDisplaySession`, including its retry/reconnect strategy:
  * every operation gets `1 + maxRetries` attempts; a retryable failure
- * ({@link AckTimeoutError}, {@link TransportError}) drops the link, waits
+ * ({@link AckTimeoutError}, {@link TransportError}, {@link DeviceNotFoundError}) drops the link, waits
  * `reconnectDelayMs`, then reconnects and handshakes again.
  * @module session/DisplaySession
  */
@@ -15,7 +15,7 @@ import { AckWatcher, systemClock } from '../protocol/ackWatcher.js';
 import { buildFrame } from '../protocol/frame.js';
 import { assertTransport } from '../transport/Transport.js';
 import {
-  BkLightError, AckTimeoutError, TransportError, DisplayClosedError,
+  BkLightError, AckTimeoutError, TransportError, DeviceNotFoundError, DisplayClosedError,
 } from '../errors.js';
 import { noopLogger, hex } from '../log.js';
 
@@ -80,10 +80,15 @@ export class DisplaySession extends EventEmitter {
 
   /**
    * Connect and handshake now (otherwise this happens on the first frame).
+   * Like Python `__aenter__`, the connection itself gets `1 + maxRetries` attempts;
+   * the handshake then runs under the normal retry loop.
    * @returns {Promise<void>}
    */
   open() {
-    return this._enqueue(() => this._withRetry(async () => {}));
+    return this._enqueue(async () => {
+      await this._ensureConnected();
+      await this._withRetry(async () => {});
+    });
   }
 
   /**
@@ -252,7 +257,9 @@ export class DisplaySession extends EventEmitter {
 }
 
 function isRetryable(err) {
-  return err instanceof AckTimeoutError || err instanceof TransportError;
+  // DeviceNotFoundError is retried like Python's BleakError("... was not found"),
+  // so a panel that is power-cycled mid-run is picked up again.
+  return err instanceof AckTimeoutError || err instanceof TransportError || err instanceof DeviceNotFoundError;
 }
 
 function wrap(err, message) {

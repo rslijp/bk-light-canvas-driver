@@ -1,0 +1,219 @@
+/**
+ * BLE transport using `@stoprocent/noble` (optional dependency, imported lazily).
+ * @module transport/NobleTransport
+ */
+import { Transport } from './Transport.js';
+import { scan, matchPeripheral, normaliseUuid, toDeviceInfo } from './discovery.js';
+import { UUID_WRITE_SHORT, UUID_NOTIFY_SHORT, DEFAULTS } from '../protocol/constants.js';
+import {
+  BkLightError, DependencyMissingError, BluetoothUnavailableError, DeviceNotFoundError, TransportError,
+} from '../errors.js';
+import { noopLogger } from '../log.js';
+
+/** Packages tried in order by {@link loadNoble}. */
+export const NOBLE_PACKAGES = Object.freeze(['@stoprocent/noble', '@abandonware/noble']);
+
+const defaultImporter = (m) => import(m);
+let cachedNoble = null;
+
+/**
+ * Import noble lazily: `@stoprocent/noble`, then `@abandonware/noble`.
+ * The result is cached when the default importer is used.
+ * @param {(specifier: string) => Promise<any>} [importer]
+ * @returns {Promise<any>} the noble singleton
+ * @throws {DependencyMissingError}
+ */
+export async function loadNoble(importer = defaultImporter) {
+  if (importer === defaultImporter && cachedNoble) return cachedNoble;
+  let firstError;
+  for (const pkg of NOBLE_PACKAGES) {
+    try {
+      const mod = await importer(pkg);
+      const noble = mod?.default ?? mod;
+      if (importer === defaultImporter) cachedNoble = noble;
+      return noble;
+    } catch (err) {
+      firstError ??= err;
+    }
+  }
+  throw new DependencyMissingError(
+    `Bluetooth support needs the optional package ${NOBLE_PACKAGES[0]}. ` +
+      `Install it with \`npm install ${NOBLE_PACKAGES[0]}\` (${firstError?.message ?? 'import failed'})`,
+    { cause: firstError },
+  );
+}
+
+const STATE_HELP = {
+  unauthorized:
+    process.platform === 'darwin'
+      ? 'Bluetooth permission denied. Open System Settings → Privacy & Security → Bluetooth and enable your terminal app (Terminal, iTerm2, VS Code…), then run again.'
+      : 'Bluetooth access denied. On Linux use the BlueZ D-Bus binding (NOBLE_BINDINGS=dbus, npm install dbus-next) or grant the node binary cap_net_raw.',
+  poweredOff: 'Bluetooth is turned off. Turn it on and try again.',
+  unsupported: 'This machine has no supported Bluetooth LE adapter.',
+};
+
+/**
+ * Wait until the adapter reports `poweredOn`. `unauthorized`, `poweredOff` and
+ * `unsupported` fail immediately with a {@link BluetoothUnavailableError}.
+ * @param {any} noble
+ * @param {number} [timeoutMs=10000]
+ * @returns {Promise<void>}
+ */
+export function waitForPoweredOn(noble, timeoutMs = 10_000) {
+  return new Promise((resolve, reject) => {
+    const check = (state) => {
+      if (state === 'poweredOn') return done();
+      if (STATE_HELP[state]) return done(new BluetoothUnavailableError(STATE_HELP[state], { state }));
+    };
+    const done = (err) => {
+      clearTimeout(timer);
+      noble.removeListener('stateChange', check);
+      err ? reject(err) : resolve();
+    };
+    const timer = setTimeout(
+      () => done(new BluetoothUnavailableError(`Bluetooth adapter not ready (state: ${noble.state})`, { state: noble.state })),
+      timeoutMs,
+    );
+    noble.on('stateChange', check);
+    check(noble.state);
+  });
+}
+
+/**
+ * List nearby panels.
+ * @param {{timeoutMs?: number, name?: string, all?: boolean, noble?: any, importer?: Function}} [options]
+ *   `all: true` lists every advertising device, not only `name`-prefixed ones
+ * @returns {Promise<import('./discovery.js').DeviceInfo[]>}
+ */
+export async function scanDevices({ timeoutMs = DEFAULTS.scanTimeoutMs, name, all = false, noble, importer } = {}) {
+  const n = noble ?? (await loadNoble(importer));
+  await waitForPoweredOn(n);
+  const found = await scan(n, { timeoutMs, filter: all ? () => true : (p) => matchPeripheral(p, { name }) });
+  return found.map(toDeviceInfo).sort((a, b) => (b.rssi || -999) - (a.rssi || -999));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Transport over Bluetooth LE via noble. */
+export class NobleTransport extends Transport {
+  /**
+   * @param {import('./discovery.js').Selector} [selector]
+   * @param {{scanTimeoutMs?: number, poweredOnTimeoutMs?: number, logger?: import('../log.js').Logger,
+   *          noble?: any, importer?: (m: string) => Promise<any>}} [options]
+   *   `noble` / `importer` are injection points for tests
+   */
+  constructor(selector = {}, { scanTimeoutMs = DEFAULTS.scanTimeoutMs, poweredOnTimeoutMs = 10_000, logger = noopLogger, noble, importer } = {}) {
+    super();
+    this.selector = { ...selector };
+    this.scanTimeoutMs = scanTimeoutMs;
+    this.poweredOnTimeoutMs = poweredOnTimeoutMs;
+    this.logger = logger;
+    this._noble = noble ?? null;
+    this._importer = importer;
+    this._peripheral = null;
+    this._write = null;
+    this._notify = null;
+    this._connected = false;
+  }
+
+  get connected() {
+    return this._connected;
+  }
+
+  get info() {
+    const p = this._peripheral;
+    if (!p) return {};
+    return { ...toDeviceInfo(p), mtu: p.mtu ?? undefined };
+  }
+
+  /** @param {{signal?: AbortSignal}} [opts] */
+  async connect({ signal } = {}) {
+    if (this._connected) return;
+    const noble = this._noble ?? (this._noble = await loadNoble(this._importer));
+    await waitForPoweredOn(noble, this.poweredOnTimeoutMs);
+    const [p] = await scan(noble, {
+      timeoutMs: this.scanTimeoutMs,
+      filter: (x) => matchPeripheral(x, this.selector),
+      stopOnFirst: true,
+      signal,
+    });
+    if (!p) {
+      throw new DeviceNotFoundError(
+        `no panel matching ${JSON.stringify(this.selector)} found within ${this.scanTimeoutMs} ms ` +
+          '(is it powered and not connected to another app? run `npx bk-light-scan` to list devices)',
+      );
+    }
+    this.logger.info('found', toDeviceInfo(p));
+    this._peripheral = p;
+    try {
+      await p.connectAsync();
+      const { characteristics } = await p.discoverSomeServicesAndCharacteristicsAsync([], [UUID_WRITE_SHORT, UUID_NOTIFY_SHORT]);
+      const byUuid = (u) => characteristics.find((c) => normaliseUuid(c.uuid) === u);
+      this._write = byUuid(UUID_WRITE_SHORT);
+      this._notify = byUuid(UUID_NOTIFY_SHORT);
+      if (!this._write || !this._notify) throw new TransportError('panel does not expose the fa02/fa03 characteristics');
+      this._onData = (data) => this.emitNotify(Uint8Array.from(data));
+      this._notify.on('data', this._onData);
+      await this._notify.subscribeAsync();
+      this._onDisconnect = () => {
+        if (!this._connected) return;
+        this._cleanup();
+        this._peripheral = null;
+        this.emitDisconnect(new TransportError('peripheral disconnected'));
+      };
+      p.once('disconnect', this._onDisconnect);
+      this._connected = true;
+      this.logger.info('connected, mtu', p.mtu ?? 'unknown');
+    } catch (err) {
+      this._cleanup();
+      await this._teardown(p);
+      throw err instanceof BkLightError ? err : new TransportError(`connect failed: ${err?.message ?? err}`, { cause: err });
+    }
+  }
+
+  /**
+   * @param {Uint8Array} bytes
+   * @param {{withResponse: boolean}} opts
+   */
+  async write(bytes, { withResponse } = { withResponse: false }) {
+    if (!this._connected) throw new TransportError('not connected');
+    // noble's flag is inverted: the second argument means "without response"
+    await this._write.writeAsync(Buffer.from(bytes), !withResponse);
+  }
+
+  async disconnect() {
+    const p = this._peripheral;
+    if (!p) return;
+    const notify = this._notify;
+    const wasConnected = this._connected;
+    this._cleanup();
+    if (wasConnected && notify) {
+      try {
+        await notify.unsubscribeAsync();
+      } catch {
+        // ignore
+      }
+      await sleep(DEFAULTS.disconnectSettleMs);
+    }
+    await this._teardown(p);
+  }
+
+  _cleanup() {
+    this._connected = false;
+    if (this._notify && this._onData) this._notify.removeListener('data', this._onData);
+    if (this._peripheral && this._onDisconnect) this._peripheral.removeListener('disconnect', this._onDisconnect);
+    this._write = null;
+    this._notify = null;
+    this._onData = null;
+    this._onDisconnect = null;
+  }
+
+  async _teardown(p) {
+    this._peripheral = null;
+    try {
+      await p.disconnectAsync();
+    } catch {
+      // ignore
+    }
+  }
+}

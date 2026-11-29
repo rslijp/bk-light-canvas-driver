@@ -322,7 +322,7 @@ loop:
     send frame, await ACK3
     validation counter++ → maybe send FRAME_VALIDATION
     sleep frameDelayMs; return
-  catch (retryable: AckTimeoutError | TransportError):
+  catch (retryable: AckTimeoutError | TransportError | DeviceNotFoundError):
     primed = false; framesSinceValidation = 0
     disconnect (safe, swallow errors)
     if attempt > maxRetries: throw last error
@@ -330,6 +330,11 @@ loop:
 ```
 
 * `ensureConnected` itself retries connection up to `maxRetries` (Python `_connect`).
+* `DeviceNotFoundError` is retryable: Python raises `BleakError("... was not found")` from
+  `_connect`, which both retry loops catch. This is what lets a power-cycled panel recover.
+* `session.open()` (used by `BkLightDisplay.connect`) mirrors Python `__aenter__`: it runs
+  `ensureConnected` alone first (so a missing panel fails after `1 + maxRetries` scans, not
+  `(1 + maxRetries)²`), then the handshake under the retry loop.
 * Errors thrown by a transport's `connect`/`write` that are not `BkLightError`s are wrapped in
   `TransportError` (with `cause`) and therefore retried. This is close to Python, whose generic
   `except Exception` branch retries everything. A transport can opt out by throwing a
@@ -387,10 +392,11 @@ WebSocket bridge, Web Bluetooth) can be injected.
 **`NobleTransport(selector, { scanTimeoutMs, logger })`**
 1. `const noble = await loadNoble()`: `import('@stoprocent/noble')`, falling back to
    `import('@abandonware/noble')`, else `DependencyMissingError`. The result is cached.
-2. Wait for `poweredOn` (`waitForPoweredOnAsync` when present, else the `stateChange` event)
-   with a timeout. `unauthorized` / `poweredOff` / `unsupported` → `BluetoothUnavailableError`.
-3. Scan (module-level mutex, `allowDuplicates: false`, no service filter because the
-   advertised services are unknown). Stop when `matchPeripheral(p, selector)` is true or on
+2. Wait for `poweredOn` via the `stateChange` event, with a timeout (noble's
+   `waitForPoweredOnAsync` ignores `unauthorized` and would only time out). `unauthorized` / `poweredOff` / `unsupported` → `BluetoothUnavailableError`.
+3. Scan (module-level mutex, no service filter because the advertised services are unknown).
+   `allowDuplicates` is `true` and results are deduplicated by id: the local name often
+   arrives only in the scan response, so a single de-duplicated advertisement may lack it. Stop when `matchPeripheral(p, selector)` is true or on
    `scanTimeoutMs` → `DeviceNotFoundError`.
 4. `peripheral.connectAsync()`, `discoverSomeServicesAndCharacteristicsAsync([], ['fa02','fa03'])`,
    `notifyChar.subscribeAsync()`, and `notifyChar.on('data', …)`. Listen for `peripheral.once('disconnect')`.
