@@ -4,6 +4,13 @@ Draw on an HTML5-canvas-compatible surface in Node.js and push it to a
 BK-Light LED matrix panel (advertised as `LED_BLE_*`, 64×16 ACT1025 or 32×32 ACT1026)
 with one call: `await display.sync(canvas)`.
 
+> **Credits.** This is a JavaScript port of
+> [**Bk-Light-AppBypass**](https://github.com/Pupariaa/Bk-Light-AppBypass) by
+> **Puparia** ([@Pupariaa](https://github.com/Pupariaa)), MIT License.
+> Puparia worked out the BLE protocol (handshake, frame format, ACK sequence) that
+> this driver uses. All protocol knowledge here comes from that project. Thank you!
+> See [Credits and license](#credits-and-license).
+
 > **BLE, not USB.** The panel is driven over Bluetooth Low Energy. Its USB cable
 > only supplies power. Bluetooth must be on, and on macOS your terminal app needs
 > Bluetooth permission once (no root needed).
@@ -13,10 +20,25 @@ Pure JavaScript (ESM, Node ≥ 20). The only runtime dependency is the optional
 Design documents: [`docs/`](docs/) ([feasibility](docs/feasibility.md),
 [architecture](docs/architecture.md), [implementation plan](docs/implementation-plan.md)).
 
+## Status
+
+Verified on a real panel with `examples/clock.js` (macOS). Unit tests run without
+hardware against a simulated device.
+
 ## Install
 
+The package is not on npm. Install it straight from GitHub:
+
 ```sh
-npm install bk-light-canvas-driver @napi-rs/canvas
+npm install github:rslijp/bk-light-canvas-driver @napi-rs/canvas
+```
+
+Or clone it to run the examples and tests:
+
+```sh
+git clone https://github.com/rslijp/bk-light-canvas-driver.git
+cd bk-light-canvas-driver
+npm install
 ```
 
 * `@stoprocent/noble` installs as an optional dependency with prebuilt binaries for
@@ -156,8 +178,18 @@ npm test                            # unit tests, no hardware, no native deps ne
 BK_LIGHT_HW=1 npm run test:hw       # opt-in, talks to a real panel
 ```
 
-## License and attribution
+## Credits and license
 
-MIT. See [LICENSE](LICENSE).
-Based on Bk-Light-AppBypass, Copyright (c) 2025 Puparia (Pupariaa), MIT License.
-The protocol constants and session behaviour are ported from that project.
+* **Original project:** [Bk-Light-AppBypass](https://github.com/Pupariaa/Bk-Light-AppBypass)
+  by Puparia, <https://github.com/Pupariaa>. It is a Python (bleak + Pillow) toolkit for
+  BK-Light panels. Puparia's work made this driver possible.
+* **What was ported:** the BLE UUIDs, handshake and ACK byte sequences for ACT1025 and
+  ACT1026, the frame layout (length header, CRC32, PNG payload), the validation packet
+  cadence and the retry/reconnect behaviour from `bk_light/display_session.py`.
+* **What is new here:** a JavaScript implementation for Node.js, a pure-JS PNG encoder,
+  the canvas `sync()` API, the pluggable transport and the test suite.
+
+This project is MIT licensed. See [LICENSE](LICENSE), which also includes the original
+notice: *Copyright (c) 2025 Puparia (Pupariaa), MIT License*.
+If you build on this port, please credit Puparia and link to the
+[original repository](https://github.com/Pupariaa/Bk-Light-AppBypass) as well.

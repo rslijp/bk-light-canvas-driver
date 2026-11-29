@@ -31,6 +31,14 @@
     "noble"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rslijp/bk-light-canvas-driver.git"
+  },
+  "homepage": "https://github.com/rslijp/bk-light-canvas-driver#readme",
+  "contributors": [
+    "Puparia (https://github.com/Pupariaa) - original Bk-Light-AppBypass protocol work"
+  ],
   "optionalDependencies": {
     "@stoprocent/noble": "^2.8.0"
   },
