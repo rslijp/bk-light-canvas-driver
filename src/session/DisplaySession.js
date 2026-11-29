@@ -27,6 +27,8 @@ import { noopLogger, hex } from '../log.js';
  * @property {number} [validationEvery=30] send FRAME_VALIDATION every N frames, 0 disables
  * @property {number} [maxRetries=3] retries after the first attempt
  * @property {number} [reconnectDelayMs=2000]
+ * @property {number} [writeTimeoutMs=10000] a write that does not settle in time fails with a retryable TransportError
+ * @property {number} [connectTimeoutMs=20000] whole `transport.connect()` (scan included); aborts it on expiry
  * @property {'withResponse'|'withoutResponse'} [frameWrite='withResponse']
  * @property {import('../protocol/ackWatcher.js').Clock} [clock]
  * @property {import('../log.js').Logger} [logger]
@@ -48,7 +50,7 @@ export class DisplaySession extends EventEmitter {
     if (o.frameWrite !== 'withResponse' && o.frameWrite !== 'withoutResponse') {
       throw new RangeError(`frameWrite must be 'withResponse' or 'withoutResponse', got ${o.frameWrite}`);
     }
-    for (const k of ['ackTimeoutMs', 'handshakeDelayMs', 'frameDelayMs', 'validationEvery', 'maxRetries', 'reconnectDelayMs']) {
+    for (const k of ['ackTimeoutMs', 'handshakeDelayMs', 'frameDelayMs', 'validationEvery', 'maxRetries', 'reconnectDelayMs', 'writeTimeoutMs', 'connectTimeoutMs']) {
       if (!Number.isFinite(o[k]) || o[k] < 0) throw new RangeError(`${k} must be a number >= 0, got ${o[k]}`);
     }
     this.transport = transport;
@@ -110,7 +112,7 @@ export class DisplaySession extends EventEmitter {
   }
 
   /**
-   * Abort pending waits and disconnect. Idempotent.
+   * Abort pending waits, disconnect, then let the in-flight operation settle. Idempotent.
    * @returns {Promise<void>}
    */
   async close() {
@@ -119,9 +121,9 @@ export class DisplaySession extends EventEmitter {
     const err = new DisplayClosedError('session closed');
     this._abort.abort(err);
     this.watcher.failAll(err);
-    await this._tail;
     for (const off of this._unsubscribe) off();
     await this._safeDisconnect();
+    await this._tail;
   }
 
   _enqueue(task) {
@@ -159,7 +161,7 @@ export class DisplaySession extends EventEmitter {
     if (this.transport.connected) return;
     for (let attempt = 1; ; attempt++) {
       try {
-        await this.transport.connect({ signal: this._abort.signal });
+        await this._connectOnce();
         break;
       } catch (e) {
         const err = this.closed ? new DisplayClosedError('session closed') : wrap(e, 'connect failed');
@@ -174,6 +176,23 @@ export class DisplaySession extends EventEmitter {
     this.framesSinceValidation = 0;
     this.logger.info('connected', this.transport.info);
     this.emit('connect', this.transport.info);
+  }
+
+  /** One `transport.connect()`, aborted on close or after `connectTimeoutMs`. */
+  async _connectOnce() {
+    const ac = new AbortController();
+    const { connectTimeoutMs } = this.options;
+    const onClose = () => ac.abort(this._abort.signal.reason);
+    this._abort.signal.addEventListener('abort', onClose, { once: true });
+    try {
+      await this._bounded(this.transport.connect({ signal: ac.signal }), connectTimeoutMs, () => {
+        const err = new TransportError(`connect did not finish within ${connectTimeoutMs} ms`);
+        ac.abort(err);
+        return err;
+      });
+    } finally {
+      this._abort.signal.removeEventListener('abort', onClose);
+    }
   }
 
   async _handshake() {
@@ -200,25 +219,52 @@ export class DisplaySession extends EventEmitter {
     await this._sleep(this.options.frameDelayMs);
   }
 
-  /** Arm the ACK expectation, write, then await the ACK (race-free). */
+  /**
+   * Arm the ACK expectation (so an early ACK is not missed), write, then start the ACK
+   * timer and wait — like Python, which clears its events, awaits the write, then waits 5 s.
+   */
   async _request(kind, bytes, withResponse) {
-    const exp = this.watcher.expect(kind, this.options.ackTimeoutMs, this._abort.signal);
+    const exp = this.watcher.expect(kind, this.options.ackTimeoutMs, this._abort.signal, { deferTimer: true });
     try {
       await this._write(bytes instanceof Uint8Array ? bytes : toBytes(bytes), withResponse);
     } catch (err) {
       exp.cancel();
       throw err;
     }
+    exp.start();
     await exp.promise;
   }
 
   async _write(bytes, withResponse) {
     this.logger.debug('TX', bytes.length > 32 ? `${hex(bytes.subarray(0, 15))} … (${bytes.length} B)` : hex(bytes));
+    const { writeTimeoutMs } = this.options;
     try {
-      await this.transport.write(bytes, { withResponse });
+      await this._bounded(this.transport.write(bytes, { withResponse }), writeTimeoutMs,
+        () => new TransportError(`write did not finish within ${writeTimeoutMs} ms`));
     } catch (err) {
       throw wrap(err, 'write failed');
     }
+  }
+
+  /**
+   * Settle with `promise`, or reject with `onTimeout()` after `ms`, or with the close reason.
+   * A transport call that never settles can therefore not hang the session.
+   */
+  _bounded(promise, ms, onTimeout) {
+    const signal = this._abort.signal;
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      let timer;
+      const done = (fn, v) => {
+        this.clock.clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+        fn(v);
+      };
+      const onAbort = () => done(reject, signal.reason);
+      timer = this.clock.setTimeout(() => done(reject, onTimeout()), ms);
+      signal.addEventListener('abort', onAbort, { once: true });
+      Promise.resolve(promise).then((v) => done(resolve, v), (e) => done(reject, e));
+    });
   }
 
   _onLinkLost(reason) {

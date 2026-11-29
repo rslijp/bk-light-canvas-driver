@@ -21,15 +21,16 @@ const label = (w) => {
 /**
  * Clock that records every requested delay and runs it 100x faster on real timers,
  * so default timings (5000/200/50 ms) stay distinguishable but the test stays fast.
+ * Write/connect watchdogs (writeTimeoutMs 10000, connectTimeoutMs 20000) are scheduled
+ * but not recorded: they are not part of the Python timing sequence.
  */
 function recordingClock() {
   const calls = [];
   return {
     calls,
-    now: () => Date.now(),
     setTimeout(fn, ms) {
       const rec = { ms, fired: false, cleared: false };
-      calls.push(rec);
+      if (ms < C.DEFAULTS.writeTimeoutMs) calls.push(rec);
       rec.h = setTimeout(() => { rec.fired = true; fn(); }, ms / 100);
       return rec;
     },

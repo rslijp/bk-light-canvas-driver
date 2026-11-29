@@ -44,6 +44,8 @@ export class MockTransport extends Transport {
     this._connected = false;
     this._drop = new Map();
     this._failWrite = null;
+    this._hangWrite = false;
+    this._hangConnect = false;
     this._failConnect = 0;
     this._disconnectAfter = -1;
     this._timers = new Set();
@@ -58,6 +60,10 @@ export class MockTransport extends Transport {
   }
 
   async connect() {
+    if (this._hangConnect) {
+      this._hangConnect = false;
+      return new Promise(() => {});
+    }
     if (this._failConnect > 0) {
       this._failConnect--;
       throw new TransportError('mock connect failure');
@@ -78,6 +84,10 @@ export class MockTransport extends Transport {
    */
   async write(bytes, { withResponse } = { withResponse: false }) {
     if (!this._connected) throw new TransportError('mock not connected');
+    if (this._hangWrite) {
+      this._hangWrite = false;
+      return new Promise(() => {}); // never settles, like a stuck BLE stack
+    }
     if (this._failWrite) {
       const err = this._failWrite;
       this._failWrite = null;
@@ -127,6 +137,18 @@ export class MockTransport extends Transport {
   /** Make the next write reject with `error`. */
   failNextWrite(error = new TransportError('mock write failure')) {
     this._failWrite = error;
+    return this;
+  }
+
+  /** Make the next write never settle. */
+  hangNextWrite() {
+    this._hangWrite = true;
+    return this;
+  }
+
+  /** Make the next connect never settle. */
+  hangNextConnect() {
+    this._hangConnect = true;
     return this;
   }
 

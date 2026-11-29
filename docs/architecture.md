@@ -112,6 +112,8 @@ import { BkLightDisplay } from 'bk-light-canvas-driver';
 | `maxRetries` | number | `3` | Retries after the first attempt (total attempts = 1 + maxRetries), as in Python. |
 | `reconnectDelayMs` | number | `2000` | |
 | `scanTimeoutMs` | number | `6000` | |
+| `writeTimeoutMs` | number | `10000` | Watchdog per GATT write. A write that never settles fails with a retryable `TransportError` instead of hanging. |
+| `connectTimeoutMs` | number | `20000` | Watchdog per `transport.connect()` (adapter wait + scan + GATT connect). On expiry the attempt is aborted (`peripheral.cancelConnect()`) and retried. |
 | `frameWrite` | `'withResponse'` \| `'withoutResponse'` | `'withResponse'` | Escape hatch (feasibility R3). |
 | `logger` | `{debug,info,warn}` | noop / env | `BK_LIGHT_DEBUG=1` logs TX/RX hex like Python `log_notifications`. |
 
@@ -257,9 +259,10 @@ sequenceDiagram
   end
 ```
 
-**Race avoidance:** the session calls `watcher.expect(kind, timeoutMs)` *before*
-issuing the write, then awaits the write, then awaits the expectation. Python gets the same
-effect by clearing the events before writing. If the write throws, the expectation is
+**Race avoidance:** the session calls `watcher.expect(kind, timeoutMs, signal, {deferTimer:true})`
+*before* issuing the write (so an ACK that arrives during the write is kept), awaits the
+write, then starts the ACK timer and awaits the expectation. Python does the same: it clears
+the events, awaits the write, then waits 5 s. The write itself is bounded by `writeTimeoutMs`. If the write throws, the expectation is
 cancelled so that no unhandled rejection is left behind.
 
 ## 6. Image pipeline
@@ -344,8 +347,9 @@ loop:
 * An unexpected disconnect (transport `onDisconnect`) sets `primed = false` and fails
   any pending ACK expectation with `TransportError`, so the retry happens at once instead of
   after a 5 s timeout.
-* `close()` aborts sleeps and pending waits (an `AbortController` is threaded through
-  `sleep`/`expect`), so shutdown is quick.
+* `close()` aborts sleeps, pending waits, writes and connects (an `AbortController` is
+  threaded through `sleep`/`expect`/`write`/`connect`), disconnects, and only then awaits the
+  in-flight operation, so shutdown is quick even if the BLE stack never answers.
 * Timers come from an injectable `clock` (`{ setTimeout, clearTimeout, now }`), so tests can run with
   millisecond timeouts or `node:test` mock timers.
 

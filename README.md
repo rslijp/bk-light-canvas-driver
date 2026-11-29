@@ -91,6 +91,8 @@ Scans, connects, performs the handshake and detects the panel size.
 | `maxRetries` | `3` | Retries after the first attempt, with reconnect + re-handshake. |
 | `reconnectDelayMs` | `2000` | Backoff between attempts. |
 | `scanTimeoutMs` | `6000` | Per scan. |
+| `writeTimeoutMs` | `10000` | Watchdog per BLE write; a stuck write is retried. |
+| `connectTimeoutMs` | `20000` | Watchdog per connect attempt (scan included). |
 | `frameWrite` | `'withResponse'` | Escape hatch: `'withoutResponse'`. |
 | `logger` | env | `{debug, info, warn}`. `BK_LIGHT_DEBUG=1` logs TX/RX hex to stderr. |
 

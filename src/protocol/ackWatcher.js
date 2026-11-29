@@ -15,14 +15,12 @@ import { noopLogger, hex } from '../log.js';
  * @typedef {object} Clock
  * @property {(fn: () => void, ms: number) => any} setTimeout
  * @property {(handle: any) => void} clearTimeout
- * @property {() => number} now
  */
 
 /** Real timers. @type {Clock} */
 export const systemClock = Object.freeze({
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (h) => clearTimeout(h),
-  now: () => Date.now(),
 });
 
 const PATTERNS = [
@@ -77,42 +75,52 @@ export class AckWatcher {
   }
 
   /**
-   * Start waiting for an ACK. Call this *before* the write that triggers it.
-   * The promise rejects with {@link AckTimeoutError} (with `stage`) after `timeoutMs`,
-   * or with the abort reason when `signal` aborts. Call `cancel()` if you will not await it.
+   * Start waiting for an ACK. Call this *before* the write that triggers it, so an ACK
+   * that arrives while the write is still in progress is not missed.
+   * The promise rejects with {@link AckTimeoutError} (with `stage`) `timeoutMs` after the
+   * timer starts, or with the abort reason when `signal` aborts. With `deferTimer` the timer
+   * only starts when `start()` is called (Python starts its 5 s wait after the write).
+   * Call `cancel()` if you will not await the promise.
    * @param {AckKind} kind
    * @param {number} timeoutMs
    * @param {AbortSignal} [signal]
-   * @returns {{promise: Promise<Uint8Array>, cancel: () => void}}
+   * @param {{deferTimer?: boolean}} [options]
+   * @returns {{promise: Promise<Uint8Array>, cancel: () => void, start: () => void}}
    */
-  expect(kind, timeoutMs, signal) {
+  expect(kind, timeoutMs, signal, { deferTimer = false } = {}) {
     let waiter;
+    let timer = null;
+    let startTimer;
     const promise = new Promise((resolve, reject) => {
       const onAbort = () => {
         waiter.cleanup();
         reject(signal.reason instanceof Error ? signal.reason : new DisplayClosedError());
       };
-      const timer = this.clock.setTimeout(() => {
-        waiter.cleanup();
-        reject(new AckTimeoutError(`no ${kind} ACK within ${timeoutMs} ms`, { stage: kind }));
-      }, timeoutMs);
+      startTimer = () => {
+        if (timer !== null || !this.waiters.has(waiter)) return;
+        timer = this.clock.setTimeout(() => {
+          waiter.cleanup();
+          reject(new AckTimeoutError(`no ${kind} ACK within ${timeoutMs} ms`, { stage: kind }));
+        }, timeoutMs);
+      };
       waiter = {
         kind,
         resolve,
         reject,
         cleanup: () => {
-          this.clock.clearTimeout(timer);
+          if (timer !== null) this.clock.clearTimeout(timer);
           signal?.removeEventListener('abort', onAbort);
           this.waiters.delete(waiter);
         },
       };
       this.waiters.add(waiter);
-      if (signal?.aborted) onAbort();
-      else signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) return onAbort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (!deferTimer) startTimer();
     });
     // Mark as handled: a rejection that lands before the caller awaits must not crash the process.
     promise.catch(() => {});
-    return { promise, cancel: () => waiter.cleanup() };
+    return { promise, cancel: () => waiter.cleanup(), start: startTimer };
   }
 
   /**

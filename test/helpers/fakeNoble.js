@@ -40,6 +40,9 @@ export class FakePeripheral extends EventEmitter {
     this.calls.push(['discover', services, chars]);
     return { services: [], characteristics: this.chars };
   }
+  cancelConnect() {
+    this.calls.push('cancelConnect');
+  }
   async disconnectAsync() {
     this.calls.push('disconnect');
     this.state = 'disconnected';

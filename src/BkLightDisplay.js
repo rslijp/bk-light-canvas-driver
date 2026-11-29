@@ -39,6 +39,8 @@ import { createLogger } from './log.js';
  * @property {number} [maxRetries=3]
  * @property {number} [reconnectDelayMs=2000]
  * @property {number} [scanTimeoutMs=6000]
+ * @property {number} [writeTimeoutMs=10000] watchdog for a single GATT write
+ * @property {number} [connectTimeoutMs=20000] watchdog for one connect (scan included)
  * @property {'withResponse'|'withoutResponse'} [frameWrite='withResponse']
  * @property {import('./log.js').Logger} [logger]
  */
@@ -117,7 +119,7 @@ export class BkLightDisplay extends EventEmitter {
     const session = new DisplaySession(transport, {
       ackTimeoutMs: o.ackTimeoutMs, handshakeDelayMs: o.handshakeDelayMs, frameDelayMs: o.frameDelayMs,
       validationEvery: o.validationEvery, maxRetries: o.maxRetries, reconnectDelayMs: o.reconnectDelayMs,
-      frameWrite: o.frameWrite, logger,
+      writeTimeoutMs: o.writeTimeoutMs, connectTimeoutMs: o.connectTimeoutMs, frameWrite: o.frameWrite, logger,
     });
     try {
       await session.open();

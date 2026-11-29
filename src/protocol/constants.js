@@ -58,6 +58,8 @@ export const DEFAULTS = Object.freeze({
   maxRetries: 3,
   reconnectDelayMs: 2000,
   scanTimeoutMs: 6000,
+  writeTimeoutMs: 10000,
+  connectTimeoutMs: 20000,
   disconnectSettleMs: 100,
 });
 

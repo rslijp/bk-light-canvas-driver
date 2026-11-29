@@ -65,3 +65,18 @@ test('DisplaySession over NobleTransport: noble withoutResponse flags match Pyth
   await session.close();
   assert.equal(transport.connected, false);
 });
+
+test('aborting a pending connectAsync calls cancelConnect and rejects with the reason', async () => {
+  const panel = new FakePeripheral({ id: 'p', name: 'LED_BLE_1' });
+  panel.connectAsync = () => new Promise(() => {}); // never connects
+  const transport = new NobleTransport({}, { noble: new FakeNoble({ peripherals: [panel] }), scanTimeoutMs: 50 });
+  const ac = new AbortController();
+  const p = transport.connect({ signal: ac.signal });
+  await new Promise((r) => setTimeout(r, 10));
+  const reason = new Error('timeout');
+  ac.abort(reason);
+  await assert.rejects(p, /timeout/);
+  assert.ok(panel.calls.includes('cancelConnect'));
+  assert.equal(panel.calls.at(-1), 'disconnect');
+  assert.equal(transport.connected, false);
+});

@@ -94,6 +94,20 @@ export async function scanDevices({ timeoutMs = DEFAULTS.scanTimeoutMs, name, al
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Settle with `promise`, or reject with the abort reason as soon as `signal` aborts. */
+function untilAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e) => { signal.removeEventListener('abort', onAbort); reject(e); },
+    );
+  });
+}
+
 /** Transport over Bluetooth LE via noble. */
 export class NobleTransport extends Transport {
   /**
@@ -145,9 +159,19 @@ export class NobleTransport extends Transport {
     }
     this.logger.info('found', toDeviceInfo(p));
     this._peripheral = p;
+    // On abort (session close or connect timeout) cancel a pending connection attempt.
+    const onAbort = () => {
+      try {
+        p.cancelConnect?.();
+      } catch {
+        // ignore
+      }
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      await p.connectAsync();
-      const { characteristics } = await p.discoverSomeServicesAndCharacteristicsAsync([], [UUID_WRITE_SHORT, UUID_NOTIFY_SHORT]);
+      await untilAborted(p.connectAsync(), signal);
+      const { characteristics } = await untilAborted(
+        p.discoverSomeServicesAndCharacteristicsAsync([], [UUID_WRITE_SHORT, UUID_NOTIFY_SHORT]), signal);
       const byUuid = (u) => characteristics.find((c) => normaliseUuid(c.uuid) === u);
       this._write = byUuid(UUID_WRITE_SHORT);
       this._notify = byUuid(UUID_NOTIFY_SHORT);
@@ -162,12 +186,15 @@ export class NobleTransport extends Transport {
         this.emitDisconnect(new TransportError('peripheral disconnected'));
       };
       p.once('disconnect', this._onDisconnect);
+      if (signal?.aborted) throw signal.reason;
       this._connected = true;
       this.logger.info('connected, mtu', p.mtu ?? 'unknown');
     } catch (err) {
       this._cleanup();
       await this._teardown(p);
       throw err instanceof BkLightError ? err : new TransportError(`connect failed: ${err?.message ?? err}`, { cause: err });
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
     }
   }
 
