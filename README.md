@@ -88,6 +88,65 @@ node examples/clock.js                           # animation, coalescing, reconn
 node examples/benchmark.js --frames 30           # fps for flat vs noisy content
 ```
 
+Every example accepts `--preview out.png`, which also writes each frame as an 8× PNG.
+Combine it with `--mock` to design layouts without a panel. The images below were made
+that way.
+
+## Programs
+
+### URL latency monitor
+
+Polls a URL and shows the response time in ms with a colour, a name, the time and a
+sparkline of recent samples.
+
+| Colour | Latency |
+|---|---|
+| green | < 100 ms |
+| lime | 100–200 ms |
+| yellow | 200 ms – 1 s |
+| orange | ≥ 1 s |
+| red (`DOWN`) | no reply (network error or timeout) |
+
+```sh
+node examples/latency-monitor.js https://example.com "My site" --interval 2000 --timeout 5000
+```
+
+![latency monitor, 57 ms](docs/img/latency-ok.png)
+![latency monitor, no reply](docs/img/latency-down.png)
+
+Latency is the time until the response headers arrive. Any HTTP status counts as a reply.
+A long name scrolls.
+
+### F1 countdown and live top 3
+
+```sh
+node examples/f1-countdown.js                    # next Grand Prix, live
+node examples/f1-countdown.js --replay last      # replay the last race at 10x
+node examples/f1-countdown.js --replay 11420 --speed 30 --countdown 15
+```
+
+1. **Countdown** to the next race from the [OpenF1](https://openf1.org) calendar. Days are shown
+   top right, colons blink, and the last minute pulses red.
+   ![countdown](docs/img/f1-countdown.png)
+2. **Start lights:** ten seconds out the gantry appears, and from T-5 the lights come on one
+   per second… then lights out, and *"LIGHTS OUT AND AWAY WE GO!"* scrolls past.
+   ![start lights](docs/img/f1-lights.png)
+3. **Race:** the top 3 with team colour bar, gold/silver/bronze position, tyre compound dot
+   (red soft, yellow medium, white hard, green inter, blue wet), the leader's lap, and each
+   chaser's gap to the leader: **green** = closing in, **red** = dropping back.
+   Overtakes make the row flash. `SC`, `VSC` and `RED` blink next to the leader.
+   ![race](docs/img/f1-race.png)
+4. **Chequered flag:** a waving flag, the winner in team colour, and P2/P3.
+   ![finish](docs/img/f1-finish.png)
+
+Notes:
+* **Start time:** the countdown targets the scheduled session start, which is when the formation
+  lap begins. Replays start at the real lights-out moment, the first lap-1 timestamp.
+* **Live timing:** OpenF1's free tier serves historical data. Live timing during a session may need an
+  [OpenF1 account](https://openf1.org). Put your token in `OPENF1_TOKEN`. Without it the
+  panel shows `NO LIVE DATA` once the race starts, and `--replay` still works.
+* **Rate limit:** requests are spaced to stay under OpenF1's 3 requests per second.
+
 ## API
 
 ### `BkLightDisplay.connect(options) → Promise<BkLightDisplay>`
