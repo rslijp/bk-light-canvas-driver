@@ -68,7 +68,7 @@ function useNoble(noble) {
  */
 export async function loadNoble(importer = defaultImporter) {
   if (importer === defaultImporter && cachedNoble) return cachedNoble;
-  let firstError;
+  const errors = [];
   for (const pkg of NOBLE_PACKAGES) {
     try {
       const mod = await importer(pkg);
@@ -76,24 +76,63 @@ export async function loadNoble(importer = defaultImporter) {
       if (importer === defaultImporter) cachedNoble = noble;
       return noble;
     } catch (err) {
-      firstError ??= err;
+      errors.push({ pkg, err });
     }
   }
+  // Prefer the error of a package that is installed but failed to load (e.g. native binding).
+  const broken = errors.find(({ err }) => !isNotFound(err));
+  if (broken) {
+    throw new DependencyMissingError(
+      `${broken.pkg} is installed but failed to load (native binding?): ${broken.err?.message ?? broken.err}. ` +
+        `Try reinstalling it (\`npm install ${broken.pkg}\`) with the same Node version you run.`,
+      { cause: broken.err },
+    );
+  }
   throw new DependencyMissingError(
-    `Bluetooth support needs the optional package ${NOBLE_PACKAGES[0]}. ` +
-      `Install it with \`npm install ${NOBLE_PACKAGES[0]}\` (${firstError?.message ?? 'import failed'})`,
-    { cause: firstError },
+    `Bluetooth support needs the optional package ${NOBLE_PACKAGES[0]}, which is not installed. ` +
+      `Install it with \`npm install ${NOBLE_PACKAGES[0]}\`.`,
+    { cause: errors[0]?.err },
   );
 }
 
-const STATE_HELP = {
-  unauthorized:
-    process.platform === 'darwin'
-      ? 'Bluetooth permission denied. Open System Settings → Privacy & Security → Bluetooth and enable your terminal app (Terminal, iTerm2, VS Code…), then run again.'
-      : 'Bluetooth access denied. On Linux use the BlueZ D-Bus binding (NOBLE_BINDINGS=dbus, npm install dbus-next) or grant the node binary cap_net_raw.',
-  poweredOff: 'Bluetooth is turned off. Turn it on and try again.',
-  unsupported: 'This machine has no supported Bluetooth LE adapter.',
-};
+function isNotFound(err) {
+  return err?.code === 'ERR_MODULE_NOT_FOUND' || err?.code === 'MODULE_NOT_FOUND';
+}
+
+const MAC_PERMISSION =
+  'Open System Settings → Privacy & Security → Bluetooth and enable the app running Node ' +
+  '(Terminal, iTerm2, VS Code…), then run again.';
+
+/**
+ * Human-readable help for a noble adapter state that prevents use.
+ * @param {string} state `unauthorized`, `poweredOff`, `unsupported`, or anything else for a timeout
+ * @param {string} [platform=process.platform]
+ * @returns {string}
+ */
+export function stateHelp(state, platform = process.platform) {
+  switch (state) {
+    case 'unauthorized':
+      if (platform === 'darwin') return `Bluetooth permission denied. ${MAC_PERMISSION}`;
+      if (platform === 'win32') {
+        return 'Bluetooth access denied. Check Settings → Privacy & security → Radios / Bluetooth and allow desktop apps to use it.';
+      }
+      return 'Bluetooth access denied. Use the BlueZ D-Bus binding (NOBLE_BINDINGS=dbus, npm install dbus-next), ' +
+        'or grant node raw HCI access once: sudo setcap cap_net_raw,cap_net_admin+eip $(readlink -f $(which node))';
+    case 'poweredOff':
+      return 'Bluetooth is turned off. Turn it on and try again.';
+    case 'unsupported':
+      return 'This machine has no supported Bluetooth LE adapter.';
+    default: {
+      const base = `Bluetooth adapter not ready (state: ${state}).`;
+      // On macOS the state stays 'unknown' while the permission prompt is pending or was never shown.
+      return platform === 'darwin' && (state === 'unknown' || !state)
+        ? `${base} macOS may be waiting for Bluetooth permission. ${MAC_PERMISSION}`
+        : base;
+    }
+  }
+}
+
+const BLOCKING_STATES = new Set(['unauthorized', 'poweredOff', 'unsupported']);
 
 /**
  * Wait until the adapter reports `poweredOn`. `unauthorized`, `poweredOff` and
@@ -106,7 +145,7 @@ export function waitForPoweredOn(noble, timeoutMs = 10_000) {
   return new Promise((resolve, reject) => {
     const check = (state) => {
       if (state === 'poweredOn') return done();
-      if (STATE_HELP[state]) return done(new BluetoothUnavailableError(STATE_HELP[state], { state }));
+      if (BLOCKING_STATES.has(state)) return done(new BluetoothUnavailableError(stateHelp(state), { state }));
     };
     const done = (err) => {
       clearTimeout(timer);
@@ -114,7 +153,7 @@ export function waitForPoweredOn(noble, timeoutMs = 10_000) {
       err ? reject(err) : resolve();
     };
     const timer = setTimeout(
-      () => done(new BluetoothUnavailableError(`Bluetooth adapter not ready (state: ${noble.state})`, { state: noble.state })),
+      () => done(new BluetoothUnavailableError(stateHelp(noble.state), { state: noble.state })),
       timeoutMs,
     );
     noble.on('stateChange', check);
