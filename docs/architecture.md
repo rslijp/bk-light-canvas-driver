@@ -288,7 +288,8 @@ cancelled so that no unhandled rejection is left behind.
      crops, so only a 16×16 centre region survives at 90/270. That output is useless.
      *Deviation:* we instead expect a canvas of the swapped size (16×64) and rotate it
      losslessly onto 64×16. 0° and 180° behave exactly like Pillow.
-5. **applyBrightness:** `c' = min(255, round(c·b))`, which matches `ImageEnhance.Brightness`.
+5. **applyBrightness:** `c' = min(255, trunc(c·b))` in float32, which matches `ImageEnhance.Brightness`
+   (`Image.blend` with black truncates with a `(UINT8)` cast: 255 × 0.5 → 127).
    Python applies rotate before brightness. Both are per-pixel operations, so the order does not matter.
 6. **encodePngRgb.**
 

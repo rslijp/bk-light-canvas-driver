@@ -72,7 +72,9 @@ export function rotateRgb(rgb, width, height, degrees) {
 }
 
 /**
- * Scale every channel: `c' = min(255, round(c * factor))`, as Pillow `ImageEnhance.Brightness`.
+ * Scale every channel: `c' = min(255, trunc(c * factor))`, exactly as Pillow
+ * `ImageEnhance.Brightness` (an `Image.blend` with black, which computes in float32 and
+ * truncates with a `(UINT8)` cast), e.g. 255 × 0.5 → 127.
  * @param {Uint8Array} rgb
  * @param {number} factor `>= 0`; values above 1 brighten and clamp
  * @returns {Uint8Array} a new buffer
@@ -82,8 +84,9 @@ export function applyBrightness(rgb, factor) {
     throw new RangeError(`brightness must be a finite number >= 0, got ${factor}`);
   }
   if (factor === 1) return Uint8Array.from(rgb);
+  const f = Math.fround(factor);
   const out = new Uint8Array(rgb.length);
-  for (let i = 0; i < rgb.length; i++) out[i] = Math.min(255, Math.round(rgb[i] * factor));
+  for (let i = 0; i < rgb.length; i++) out[i] = Math.min(255, Math.trunc(Math.fround(rgb[i] * f)));
   return out;
 }
 

@@ -135,10 +135,9 @@ test('changing brightness between syncs re-renders the same canvas', async () =>
   await display.close();
 });
 
-test('brightness matches Pillow ImageEnhance.Brightness (truncating Image.blend)', {
-  todo: 'BUG: src/image/transform.js:86 rounds (Math.round) but Pillow ImageEnhance.Brightness uses Image.blend, '
-    + 'which truncates via a (UINT8) cast in libImaging/Blend.c; e.g. 255*0.5 -> Pillow 127, JS 128 (docs/architecture.md §6 step 5 claims a match)',
-}, () => {
+// Pillow ImageEnhance.Brightness uses Image.blend, which truncates via a (UINT8) cast in
+// libImaging/Blend.c: 255*0.5 -> 127, not 128.
+test('brightness matches Pillow ImageEnhance.Brightness (truncating Image.blend)', () => {
   assert.deepEqual([...applyBrightness(new Uint8Array([255, 101, 3]), 0.5)], [127, 50, 1]);
   assert.deepEqual([...applyBrightness(new Uint8Array([101, 3]), 1.5)], [151, 4]);
 });

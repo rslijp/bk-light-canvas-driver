@@ -52,10 +52,10 @@ test('rotate 0 copies; 4 x 90 is identity; bad angle throws', () => {
   assert.throws(() => rotateRgb(src, 2, 3, 45), RangeError);
 });
 
-test('brightness 0, 0.5, 1, 2 (clamp)', () => {
+test('brightness 0, 0.5, 1, 2 (clamp, truncating like Pillow)', () => {
   const px = new Uint8Array([0, 1, 100, 200, 255]);
   assert.deepEqual([...applyBrightness(px, 0)], [0, 0, 0, 0, 0]);
-  assert.deepEqual([...applyBrightness(px, 0.5)], [0, 1, 50, 100, 128]);
+  assert.deepEqual([...applyBrightness(px, 0.5)], [0, 0, 50, 100, 127]);
   assert.deepEqual([...applyBrightness(px, 1)], [...px]);
   assert.notEqual(applyBrightness(px, 1), px);
   assert.deepEqual([...applyBrightness(px, 2)], [0, 2, 200, 255, 255]);
