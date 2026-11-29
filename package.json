@@ -18,6 +18,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
     "test:hw": "BK_LIGHT_HW=1 node --test test/hardware/*.hw.test.js"
   },
   "keywords": [
