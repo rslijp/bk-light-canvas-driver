@@ -163,7 +163,7 @@ export class RaceRenderer {
         ctx.fillRect(21, y + 2, 3, 1);
         ctx.fillRect(22, y + 1, 1, 3);
       }
-      const ry = wide ? y : y + 6;
+      const ry = wide ? y : y + 5; // 32x32: lap/gap directly under the name so the last one fits
       if (i === 0) {
         const label = status === 'SC' || status === 'VSC' || status === 'RED' ? status : null;
         if (label && tick % 4 < 3) drawText(ctx, label, 25, y, status === 'RED' ? '#ff0000' : '#ffd000');
