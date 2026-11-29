@@ -2,7 +2,8 @@
  * The byte-pipe contract between {@link DisplaySession} and a physical link.
  *
  * A transport must provide:
- * - `connect(): Promise<void>` — connect, discover characteristics, subscribe to notifications
+ * - `connect({signal}?): Promise<void>` — connect, discover characteristics, subscribe to
+ *   notifications; may honour the optional `AbortSignal` (aborted on session close)
  * - `disconnect(): Promise<void>` — idempotent, never throws, does not fire `onDisconnect`
  * - `write(bytes, {withResponse}): Promise<void>`
  * - `onNotify(cb): () => void` — returns an unsubscribe function
@@ -38,8 +39,11 @@ export class Transport {
     this._disconnectListeners = new Set();
   }
 
-  /** @returns {Promise<void>} */
-  async connect() {
+  /**
+   * @param {{signal?: AbortSignal}} [_opts]
+   * @returns {Promise<void>}
+   */
+  async connect(_opts) {
     throw new Error('not implemented');
   }
 

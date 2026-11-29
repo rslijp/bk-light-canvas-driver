@@ -330,6 +330,10 @@ loop:
 ```
 
 * `ensureConnected` itself retries connection up to `maxRetries` (Python `_connect`).
+* Errors thrown by a transport's `connect`/`write` that are not `BkLightError`s are wrapped in
+  `TransportError` (with `cause`) and therefore retried. This is close to Python, whose generic
+  `except Exception` branch retries everything. A transport can opt out by throwing a
+  non-retryable `BkLightError` (e.g. `BluetoothUnavailableError`).
 * Non-retryable errors (`SizeMismatchError`, `RangeError`, `DependencyMissingError`,
   `BluetoothUnavailableError`, `DisplayClosedError`) are thrown immediately.
 * An unexpected disconnect (transport `onDisconnect`) sets `primed = false` and fails

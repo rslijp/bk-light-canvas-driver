@@ -1,7 +1,10 @@
 /**
  * Protocol state machine on top of a {@link Transport}: connect, handshake once per
  * connection, send frames and await their ACK, periodic validation. Sends are serialised.
- * Port of Python `BleDisplaySession`.
+ * Port of Python `BleDisplaySession`, including its retry/reconnect strategy:
+ * every operation gets `1 + maxRetries` attempts; a retryable failure
+ * ({@link AckTimeoutError}, {@link TransportError}) drops the link, waits
+ * `reconnectDelayMs`, then reconnects and handshakes again.
  * @module session/DisplaySession
  */
 import { EventEmitter } from 'node:events';
@@ -29,7 +32,10 @@ import { noopLogger, hex } from '../log.js';
  * @property {import('../log.js').Logger} [logger]
  */
 
-/** Drives one panel through a transport. Emits `connect`, `disconnect`, `reconnect`. */
+/**
+ * Drives one panel through a transport.
+ * Events: `connect` (transport info), `disconnect` (reason), `reconnect` ({attempt, error}).
+ */
 export class DisplaySession extends EventEmitter {
   /**
    * @param {import('../transport/Transport.js').Transport} transport
@@ -56,7 +62,10 @@ export class DisplaySession extends EventEmitter {
     this.closed = false;
     this._abort = new AbortController();
     this._tail = Promise.resolve();
-    this._unsubscribe = [transport.onNotify((data) => this.watcher.handle(data))];
+    this._unsubscribe = [
+      transport.onNotify((data) => this.watcher.handle(data)),
+      transport.onDisconnect((reason) => this._onLinkLost(reason)),
+    ];
   }
 
   /** Panel variant detected during the handshake. @type {'ACT1026'|'ACT1025'|'unknown'} */
@@ -74,7 +83,7 @@ export class DisplaySession extends EventEmitter {
    * @returns {Promise<void>}
    */
   open() {
-    return this._enqueue(() => this._prepare());
+    return this._enqueue(() => this._withRetry(async () => {}));
   }
 
   /**
@@ -92,10 +101,7 @@ export class DisplaySession extends EventEmitter {
    * @returns {Promise<void>}
    */
   sendFrame(frame) {
-    return this._enqueue(async () => {
-      await this._prepare();
-      await this._sendOnce(frame);
-    });
+    return this._enqueue(() => this._withRetry(() => this._sendOnce(frame)));
   }
 
   /**
@@ -123,17 +129,41 @@ export class DisplaySession extends EventEmitter {
     return run;
   }
 
-  async _prepare() {
-    await this._ensureConnected();
-    if (!this.primed) await this._handshake();
+  /** Python `send_frame` loop: connect, handshake if needed, run `task`, retry on link errors. */
+  async _withRetry(task) {
+    const { maxRetries, reconnectDelayMs } = this.options;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this._ensureConnected();
+        if (!this.primed) await this._handshake();
+        return await task();
+      } catch (err) {
+        if (this.closed || !isRetryable(err)) throw err;
+        this.framesSinceValidation = 0;
+        await this._safeDisconnect();
+        if (attempt > maxRetries) throw err;
+        this.logger.warn(`attempt ${attempt} failed (${err.message}), reconnecting`);
+        this.emit('reconnect', { attempt, error: err });
+        await this._sleep(reconnectDelayMs);
+      }
+    }
   }
 
+  /** Python `_connect`: its own `1 + maxRetries` connection attempts. */
   async _ensureConnected() {
     if (this.transport.connected) return;
-    try {
-      await this.transport.connect();
-    } catch (err) {
-      throw wrap(err, 'connect failed');
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.transport.connect({ signal: this._abort.signal });
+        break;
+      } catch (e) {
+        const err = this.closed ? new DisplayClosedError('session closed') : wrap(e, 'connect failed');
+        if (!isRetryable(err) || attempt > this.options.maxRetries) {
+          await this._safeDisconnect();
+          throw err;
+        }
+        await this._sleep(this.options.reconnectDelayMs);
+      }
     }
     this.primed = false;
     this.framesSinceValidation = 0;
@@ -186,6 +216,15 @@ export class DisplaySession extends EventEmitter {
     }
   }
 
+  _onLinkLost(reason) {
+    this.primed = false;
+    this.framesSinceValidation = 0;
+    const err = new TransportError(`link lost${reason?.message ? `: ${reason.message}` : ''}`, { cause: reason });
+    this.logger.info('disconnected', reason?.message ?? '');
+    this.watcher.failAll(err);
+    this.emit('disconnect', reason);
+  }
+
   async _safeDisconnect() {
     this.primed = false;
     try {
@@ -210,6 +249,10 @@ export class DisplaySession extends EventEmitter {
       signal.addEventListener('abort', onAbort, { once: true });
     });
   }
+}
+
+function isRetryable(err) {
+  return err instanceof AckTimeoutError || err instanceof TransportError;
 }
 
 function wrap(err, message) {
