@@ -13,20 +13,62 @@ export class LiveDataUnavailableError extends Error {
   }
 }
 
+export const OPENF1_TOKEN_URL = 'https://api.openf1.org/token';
+
 /**
  * Rate-limited OpenF1 GET client. The free tier allows 3 requests/second.
- * Set OPENF1_TOKEN (a bearer token from your OpenF1 account) for live sessions.
+ *
+ * Live sessions need an OpenF1 (sponsor) account. Either:
+ *  - set OPENF1_USERNAME and OPENF1_PASSWORD: the client exchanges them for an access
+ *    token at POST /token and fetches a new one shortly before it expires (tokens last
+ *    an hour), or when the API answers 401; or
+ *  - set OPENF1_TOKEN to a token you fetched yourself (it is not refreshed).
  */
 export class OpenF1Client {
   /**
-   * @param {{fetchImpl?: typeof fetch, token?: string, minIntervalMs?: number, base?: string,
+   * @param {{fetchImpl?: typeof fetch, token?: string, username?: string, password?: string,
+   *          minIntervalMs?: number, base?: string, tokenUrl?: string, refreshMarginMs?: number,
    *          sleep?: (ms: number) => Promise<void>, now?: () => number}} [opts]
    */
-  constructor({ fetchImpl = fetch, token = process.env.OPENF1_TOKEN, minIntervalMs = 400, base = OPENF1_BASE,
+  constructor({ fetchImpl = fetch, token = process.env.OPENF1_TOKEN,
+    username = process.env.OPENF1_USERNAME, password = process.env.OPENF1_PASSWORD,
+    minIntervalMs = 400, base = OPENF1_BASE, tokenUrl = OPENF1_TOKEN_URL, refreshMarginMs = 120_000,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
-    Object.assign(this, { fetchImpl, token, minIntervalMs, base, sleep, now });
+    Object.assign(this, { fetchImpl, token, minIntervalMs, base, tokenUrl, refreshMarginMs, sleep, now });
+    // Keep the credentials off enumerable properties so they never end up in logs.
+    Object.defineProperty(this, '_credentials', {
+      value: username && password ? { username, password } : null,
+    });
+    this._tokenExpires = this._credentials ? 0 : Infinity;
     this._next = 0;
     this._queue = Promise.resolve();
+  }
+
+  /** True when the client logs in with a username and password. */
+  get hasCredentials() {
+    return this._credentials != null;
+  }
+
+  /** Exchange username/password for an access token (POST /token, form encoded). */
+  async _login() {
+    const { username, password } = this._credentials;
+    const res = await this.fetchImpl(this.tokenUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({ username, password }).toString(),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.access_token) {
+      throw new LiveDataUnavailableError(res.status, `login failed${body?.detail ? `: ${body.detail}` : ''}`);
+    }
+    const seconds = Number.parseInt(body.expires_in, 10); // documented as a string, e.g. "3600"
+    this.token = body.access_token;
+    this._tokenExpires = this.now() + (Number.isFinite(seconds) && seconds > 0 ? seconds : 3600) * 1000;
+  }
+
+  async _ensureToken() {
+    if (this._credentials && this.now() >= this._tokenExpires - this.refreshMarginMs) await this._login();
   }
 
   /**
@@ -38,14 +80,22 @@ export class OpenF1Client {
   get(endpoint, filters = []) {
     const query = filters.map(([k, op, v]) => `${k}${op}${encodeURIComponent(v)}`).join('&');
     const url = `${this.base}/${endpoint}${query ? `?${query}` : ''}`;
-    const run = async () => {
+    const send = async () => {
       const wait = this._next - this.now();
       if (wait > 0) await this.sleep(wait);
       this._next = this.now() + this.minIntervalMs;
+      await this._ensureToken();
       const headers = { accept: 'application/json' };
       if (this.token) headers.authorization = `Bearer ${this.token}`;
       const res = await this.fetchImpl(url, { headers, signal: AbortSignal.timeout(30_000) });
-      const body = await res.json().catch(() => null);
+      return { res, body: await res.json().catch(() => null) };
+    };
+    const run = async () => {
+      let { res, body } = await send();
+      if (res.status === 401 && this._credentials) { // token revoked or expired early: log in again once
+        this._tokenExpires = 0;
+        ({ res, body } = await send());
+      }
       if (res.status === 404 || (body && !Array.isArray(body) && /no results/i.test(body.detail ?? ''))) return [];
       if (res.status === 401 || res.status === 403) throw new LiveDataUnavailableError(res.status, body?.detail);
       if (!res.ok) throw new Error(`OpenF1 ${endpoint}: HTTP ${res.status} ${body?.detail ?? ''}`.trim());

@@ -15,7 +15,8 @@
 //   node examples/f1-countdown.js --at 2026-11-29T16:00:00Z   # override the start time
 //   (+ the usual --id <uuid> --brightness 0.3 --mock --preview out.png)
 //
-// Live timing during a session may require an OpenF1 account: set OPENF1_TOKEN.
+// Live timing needs an OpenF1 account: set OPENF1_USERNAME and OPENF1_PASSWORD (the token is
+// fetched and refreshed for you), or OPENF1_TOKEN with a token of your own.
 import { createCanvas } from '@napi-rs/canvas';
 import { BkLightDisplay } from '../src/index.js';
 import { connectOptions, withPreview } from './_args.js';
@@ -97,7 +98,7 @@ async function poll() {
   } catch (err) {
     if (!liveError) {
       console.error(err instanceof LiveDataUnavailableError
-        ? `${err.message}\n  Live timing needs an OpenF1 account: set OPENF1_TOKEN. Or try --replay last.`
+        ? `${err.message}\n  Live timing needs an OpenF1 account: set OPENF1_USERNAME and OPENF1_PASSWORD. Or try --replay last.`
         : `OpenF1 poll failed: ${err.message}`);
     }
     liveError = err;

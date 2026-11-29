@@ -142,6 +142,7 @@ test('OpenF1Client: encodes filters, sends token, maps no-results and auth error
   const calls = [];
   const client = new OpenF1Client({
     token: 'abc',
+    username: undefined,
     minIntervalMs: 0,
     fetchImpl: fakeFetch([
       ['position', { body: [{ x: 1 }] }],
@@ -165,6 +166,7 @@ test('OpenF1Client spaces requests to respect the rate limit', async () => {
   const sleeps = [];
   const client = new OpenF1Client({
     token: undefined,
+    username: undefined,
     minIntervalMs: 400,
     now: () => clock,
     sleep: async (ms) => { sleeps.push(ms); clock += ms; },
@@ -172,6 +174,63 @@ test('OpenF1Client spaces requests to respect the rate limit', async () => {
   });
   await Promise.all([client.get('a'), client.get('b'), client.get('c')]);
   assert.deepEqual(sleeps, [400, 400]);
+});
+
+test('OpenF1Client logs in with username/password and refreshes the token before it expires', async () => {
+  let clock = 0;
+  const calls = [];
+  let issued = 0;
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    if (url === 'https://api.openf1.org/token') {
+      issued++;
+      return { status: 200, ok: true, json: async () => ({ expires_in: '3600', access_token: `tok${issued}`, token_type: 'bearer' }) };
+    }
+    return { status: 200, ok: true, json: async () => [] };
+  };
+  const client = new OpenF1Client({ fetchImpl, token: undefined, username: 'me@x', password: 'p&w=', minIntervalMs: 0, now: () => clock });
+  assert.ok(client.hasCredentials);
+  assert.ok(!JSON.stringify(client).includes('p&w='), 'password must not be serialisable');
+
+  await client.get('drivers');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers['content-type'], 'application/x-www-form-urlencoded');
+  assert.equal(calls[0].init.body, 'username=me%40x&password=p%26w%3D');
+  assert.equal(calls[1].init.headers.authorization, 'Bearer tok1');
+
+  clock = 30 * 60_000; // half an hour later: token still good
+  await client.get('drivers');
+  assert.equal(issued, 1);
+  assert.equal(calls.at(-1).init.headers.authorization, 'Bearer tok1');
+
+  clock = 59 * 60_000; // inside the 2-minute margin before expiry: fetch a new one
+  await client.get('drivers');
+  assert.equal(issued, 2);
+  assert.equal(calls.at(-1).init.headers.authorization, 'Bearer tok2');
+});
+
+test('OpenF1Client logs in again once when the API answers 401, and reports a failed login', async () => {
+  let issued = 0;
+  let rejectNext = false;
+  const fetchImpl = async (url, init) => {
+    if (url.endsWith('/token')) {
+      issued++;
+      return { status: 200, ok: true, json: async () => ({ expires_in: '3600', access_token: `tok${issued}` }) };
+    }
+    if (rejectNext && init.headers.authorization === 'Bearer tok1') return { status: 401, ok: false, json: async () => ({ detail: 'expired' }) };
+    return { status: 200, ok: true, json: async () => [{ ok: init.headers.authorization }] };
+  };
+  const client = new OpenF1Client({ fetchImpl, token: undefined, username: 'u', password: 'p', minIntervalMs: 0 });
+  await client.get('position');
+  rejectNext = true;
+  assert.deepEqual(await client.get('position'), [{ ok: 'Bearer tok2' }]);
+  assert.equal(issued, 2);
+
+  const bad = new OpenF1Client({
+    token: undefined, username: 'u', password: 'wrong', minIntervalMs: 0,
+    fetchImpl: async () => ({ status: 401, ok: false, json: async () => ({ detail: 'Incorrect username or password' }) }),
+  });
+  await assert.rejects(bad.get('position'), (err) => err instanceof LiveDataUnavailableError && /login failed: Incorrect/.test(err.message));
 });
 
 test('RaceFeed: refresh fetches incrementally and snapshot builds standings', async () => {
@@ -185,7 +244,7 @@ test('RaceFeed: refresh fetches incrementally and snapshot builds standings', as
     ['laps', { body: [{ driver_number: 3, lap_number: 7, date_start: '2026-11-29T16:04:00Z' }] }],
     ['race_control', { body: [{ category: 'SafetyCar', message: 'SAFETY CAR DEPLOYED', date: '2026-11-29T16:06:00Z' }] }],
   ], calls);
-  const feed = new RaceFeed({ client: new OpenF1Client({ fetchImpl, minIntervalMs: 0, token: undefined }), sessionKey: 42 });
+  const feed = new RaceFeed({ client: new OpenF1Client({ fetchImpl, minIntervalMs: 0, token: undefined, username: undefined }), sessionKey: 42 });
   await feed.refresh();
   assert.ok(calls.every((c) => c.url.includes('session_key=42')));
   assert.ok(!calls.some((c) => c.url.includes('date>')), 'first refresh loads everything');

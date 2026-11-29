@@ -142,9 +142,18 @@ node examples/f1-countdown.js --replay 11420 --speed 30 --countdown 15
 Notes:
 * **Start time:** the countdown targets the scheduled session start, which is when the formation
   lap begins. Replays start at the real lights-out moment, the first lap-1 timestamp.
-* **Live timing:** OpenF1's free tier serves historical data. Live timing during a session may need an
-  [OpenF1 account](https://openf1.org). Put your token in `OPENF1_TOKEN`. Without it the
-  panel shows `NO LIVE DATA` once the race starts, and `--replay` still works.
+* **Live timing:** OpenF1's free tier serves historical data. Live timing during a session needs an
+  [OpenF1 sponsor account](https://openf1.org/auth.html). Set your login in the environment:
+
+  ```bash
+  export OPENF1_USERNAME='you@example.com'
+  export OPENF1_PASSWORD='...'
+  ```
+
+  The app exchanges them for an access token and gets a new one before it expires (tokens
+  last an hour), or as soon as the API rejects the old one. Alternatively, put a token you fetched
+  yourself in `OPENF1_TOKEN`; that one is not refreshed. Without either, the panel shows
+  `NO LIVE DATA` once the race starts, and `--replay` still works.
 * **Rate limit:** requests are spaced to stay under OpenF1's 3 requests per second.
 
 ## API
