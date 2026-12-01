@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BkLightDisplay, resolvePanelSize, MockTransport, BkLightError, DisplayClosedError, SizeMismatchError } from '../src/index.js';
+import { BkLightDisplay, resolvePanelSize, parseSize, sizeFromSetting, MockTransport, BkLightError, DisplayClosedError, SizeMismatchError } from '../src/index.js';
 import { encodePngRgb } from '../src/image/png.js';
 import { decodePng } from './helpers/pngDecode.js';
 import { fakeCanvas } from './helpers/fakeCanvas.js';
 import { FAST } from './helpers/session.js';
+
+delete process.env.BK_LIGHT_SIZE; // these tests control the size setting themselves
 
 async function open(mockOpts = {}, opts = {}) {
   const transport = new MockTransport(mockOpts);
@@ -42,12 +44,60 @@ test('size auto-detection per variant', async () => {
 });
 
 test('error when the variant is unknown and no size is given', async () => {
-  assert.throws(() => resolvePanelSize('unknown'), (e) => e instanceof BkLightError && /width and height/.test(e.message));
-  assert.deepEqual(resolvePanelSize('unknown', 8, 8), { width: 8, height: 8 });
+  assert.throws(() => resolvePanelSize('unknown', undefined, undefined, { env: {} }),
+    (e) => e instanceof BkLightError && /width and height/.test(e.message) && /BK_LIGHT_SIZE/.test(e.message));
+  assert.deepEqual(resolvePanelSize('unknown', 8, 8), { width: 8, height: 8, source: 'options' });
   // a panel that never answers stage 1 fails at the handshake (Python behaviour), and the link is closed
   const transport = new MockTransport({ variant: 'unknown' });
   await assert.rejects(BkLightDisplay.connect({ transport, ...FAST, maxRetries: 0 }), /stage1/);
   assert.equal(transport.connected, false);
+});
+
+test('parseSize accepts WxH in a few spellings and rejects junk', () => {
+  for (const t of ['64x16', '64X16', '64×16', ' 64 * 16 ']) assert.deepEqual(parseSize(t), { width: 64, height: 16 });
+  for (const t of ['64', 'x16', '0x16', 'big', '64x16x2']) assert.throws(() => parseSize(t), RangeError);
+});
+
+test('sizeFromSetting: one size for all, or per device-name prefix (longest wins)', () => {
+  assert.equal(sizeFromSetting(undefined, 'LED_BLE_1'), undefined);
+  assert.equal(sizeFromSetting('  ', 'LED_BLE_1'), undefined);
+  assert.deepEqual(sizeFromSetting('64x16', 'anything'), { width: 64, height: 16 });
+  const v = 'LED_BLE_=32x32, LED_BLE_A1B2=64x16, 16x16';
+  assert.deepEqual(sizeFromSetting(v, 'LED_BLE_A1B2C3'), { width: 64, height: 16 });
+  assert.deepEqual(sizeFromSetting(v, 'led_ble_ffff'), { width: 32, height: 32 });
+  assert.deepEqual(sizeFromSetting(v, 'OTHER'), { width: 16, height: 16 });
+  assert.equal(sizeFromSetting('LED_BLE_A1=64x16', 'LED_BLE_B2'), undefined);
+  assert.throws(() => sizeFromSetting('LED_BLE_A1=wide', 'LED_BLE_A1'), RangeError);
+});
+
+test('resolvePanelSize precedence: width/height > size > BK_LIGHT_SIZE > handshake', () => {
+  const env = { BK_LIGHT_SIZE: 'LED_BLE_W=64x16' };
+  const more = { deviceName: 'LED_BLE_W1', env };
+  assert.equal(resolvePanelSize('ACT1026', 8, 8, { ...more, size: '32x32' }).source, 'options');
+  assert.deepEqual(resolvePanelSize('ACT1026', undefined, undefined, { ...more, size: '16x16' }), { width: 16, height: 16, source: 'size' });
+  assert.deepEqual(resolvePanelSize('ACT1026', undefined, undefined, more), { width: 64, height: 16, source: 'BK_LIGHT_SIZE' });
+  assert.deepEqual(resolvePanelSize('ACT1026', undefined, undefined, { deviceName: 'LED_BLE_X', env }), { width: 32, height: 32, source: 'handshake' });
+});
+
+test('connect: size option and BK_LIGHT_SIZE (matched on the device name) override the handshake', async () => {
+  let { display } = await open({ variant: 'ACT1026' }, { size: '64x16' });
+  assert.deepEqual([display.width, display.height], [64, 16]);
+  await display.close();
+
+  process.env.BK_LIGHT_SIZE = 'LED_BLE_MOCK_ACT1026=64x16';
+  try {
+    ({ display } = await open({ variant: 'ACT1026' }));
+    assert.deepEqual([display.width, display.height], [64, 16]);
+    await display.close();
+    ({ display } = await open({ variant: 'ACT1025' })); // name does not match: handshake size
+    assert.deepEqual([display.width, display.height], [64, 16]);
+    await display.close();
+    process.env.BK_LIGHT_SIZE = 'nonsense';
+    await assert.rejects(open({ variant: 'ACT1026' }), RangeError);
+  } finally {
+    delete process.env.BK_LIGHT_SIZE;
+  }
+  await assert.rejects(open({}, { size: '64by16' }), RangeError);
 });
 
 test('logical size swap at 90°', async () => {

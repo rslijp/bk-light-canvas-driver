@@ -9,7 +9,7 @@
  * ```
  * @module bk-light-canvas-driver
  */
-export { BkLightDisplay, resolvePanelSize } from './BkLightDisplay.js';
+export { BkLightDisplay, resolvePanelSize, parseSize, sizeFromSetting } from './BkLightDisplay.js';
 export { DisplaySession } from './session/DisplaySession.js';
 export { Transport, assertTransport } from './transport/Transport.js';
 export { MockTransport } from './transport/MockTransport.js';
