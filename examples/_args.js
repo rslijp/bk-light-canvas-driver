@@ -1,4 +1,4 @@
-// Shared CLI parsing for the examples: --id, --address, --name, --brightness, --rotation, --mock, --preview.
+// Shared CLI parsing for the examples: --id, --address, --name, --size, --brightness, --rotation, --mock, --preview.
 import { parseArgs } from 'node:util';
 import { writeFileSync } from 'node:fs';
 import { createCanvas } from '@napi-rs/canvas';
@@ -10,6 +10,7 @@ export function connectOptions(extra = {}) {
       id: { type: 'string' },
       address: { type: 'string' },
       name: { type: 'string' },
+      size: { type: 'string' }, // e.g. 64x16; default: BK_LIGHT_SIZE, then what the panel reports
       brightness: { type: 'string', default: '0.5' },
       rotation: { type: 'string', default: '0' },
       mock: { type: 'boolean', default: false },
@@ -22,10 +23,12 @@ export function connectOptions(extra = {}) {
     id: values.id,
     address: values.address,
     name: values.name,
+    size: values.size,
     brightness: Number(values.brightness),
     rotation: Number(values.rotation),
   };
   // --mock: dry run against the in-memory fake panel (no Bluetooth)
+  // (it reports itself as 64x16; --size or BK_LIGHT_SIZE=32x32 previews the square layout)
   if (values.mock) opts.transport = new MockTransport({ variant: 'ACT1025', ackDelayMs: 30 });
   return { opts, values, positionals };
 }

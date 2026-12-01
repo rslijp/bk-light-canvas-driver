@@ -1,11 +1,11 @@
 // A ticking clock with a moving dot. Shows coalescing (latest frame wins) and reconnects.
-// Usage: node examples/clock.js [--id <uuid>] [--brightness 0.3] [--mock]   (Ctrl+C to stop)
+// Usage: node examples/clock.js [--id <uuid>] [--size 64x16] [--brightness 0.3] [--mock]   (Ctrl+C to stop)
 import { createCanvas } from '@napi-rs/canvas';
 import { BkLightDisplay } from '../src/index.js';
-import { connectOptions } from './_args.js';
+import { connectOptions, withPreview } from './_args.js';
 
-const { opts } = connectOptions();
-const display = await BkLightDisplay.connect(opts);
+const { opts, values } = connectOptions();
+const display = withPreview(await BkLightDisplay.connect(opts), values.preview);
 display.on('reconnect', ({ attempt, error }) => console.log(`reconnecting (attempt ${attempt}): ${error.message}`));
 display.on('disconnect', () => console.log('disconnected'));
 
