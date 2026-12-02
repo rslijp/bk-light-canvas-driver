@@ -26,8 +26,10 @@ import { createLogger } from './log.js';
  * @property {string} [address] MAC address (not on macOS). A non-MAC value (CoreBluetooth UUID) is used as `id`.
  *   Defaults to `env.BK_LIGHT_ADDRESS` when none of `id`/`address`/`name` is given.
  * @property {string} [name='LED_BLE_'] advertised name prefix
- * @property {number} [width] physical panel width (default: from detected variant)
+ * @property {number} [width] physical panel width (default: `size`, `BK_LIGHT_SIZE`, then detected variant)
  * @property {number} [height] physical panel height
+ * @property {string} [size] physical size as `"WxH"`, e.g. `"64x16"`. Overrides `BK_LIGHT_SIZE` and the
+ *   size detected from the handshake.
  * @property {number} [brightness=1]
  * @property {0|90|180|270} [rotation=0] counter-clockwise
  * @property {'exact'|'crop'} [fit='exact']
@@ -62,20 +64,70 @@ function checkBrightness(b) {
 }
 
 /**
- * Physical panel size from explicit options or the detected variant.
+ * Parse `"64x16"` (also `64X16`, `64×16`, `64*16`) into `{width, height}`.
+ * @param {string} text
+ * @returns {{width: number, height: number}}
+ * @throws {RangeError}
+ */
+export function parseSize(text) {
+  const m = /^\s*(\d+)\s*[x×*]\s*(\d+)\s*$/i.exec(String(text));
+  const width = m && Number(m[1]);
+  const height = m && Number(m[2]);
+  if (!m || width < 1 || height < 1) throw new RangeError(`size must look like "64x16", got "${text}"`);
+  return { width, height };
+}
+
+/**
+ * Size from a `BK_LIGHT_SIZE` value for the panel called `deviceName`.
+ * The value is either one size for every panel (`"64x16"`), or a comma-separated list of
+ * `<name prefix>=<size>` pairs, optionally ending with a bare default size:
+ * `"LED_BLE_A1B2=64x16,LED_BLE_C3=32x32"`. The longest matching prefix wins.
+ * @param {string|undefined} value
+ * @param {string} [deviceName='']
+ * @returns {{width: number, height: number}|undefined}
+ */
+export function sizeFromSetting(value, deviceName = '') {
+  if (!value || !value.trim()) return undefined;
+  let fallback;
+  let best;
+  for (const entry of value.split(',').map((e) => e.trim()).filter(Boolean)) {
+    const eq = entry.indexOf('=');
+    if (eq < 0) {
+      fallback = parseSize(entry);
+      continue;
+    }
+    const prefix = entry.slice(0, eq).trim();
+    const size = parseSize(entry.slice(eq + 1));
+    if (deviceName.toUpperCase().startsWith(prefix.toUpperCase()) && (!best || prefix.length > best.prefix.length)) {
+      best = { prefix, size };
+    }
+  }
+  return best?.size ?? fallback;
+}
+
+/**
+ * Physical panel size, in order of precedence: `width`+`height`, `size`, the `BK_LIGHT_SIZE`
+ * setting (matched on the device name), then the variant detected in the handshake.
  * @param {string} variant
  * @param {number} [width]
  * @param {number} [height]
- * @returns {{width: number, height: number}}
+ * @param {{size?: string, deviceName?: string, env?: Record<string, string|undefined>}} [more]
+ * @returns {{width: number, height: number, source: 'options'|'size'|'BK_LIGHT_SIZE'|'handshake'}}
  * @throws {BkLightError} if no size is given and the variant is unknown
  */
-export function resolvePanelSize(variant, width, height) {
-  if (width !== undefined && height !== undefined) return { width, height };
+export function resolvePanelSize(variant, width, height, { size, deviceName = '', env = process.env } = {}) {
+  if (width !== undefined && height !== undefined) return { width, height, source: 'options' };
+  if (size !== undefined) return { ...parseSize(size), source: 'size' };
+  const fromSetting = sizeFromSetting(env.BK_LIGHT_SIZE, deviceName);
+  if (fromSetting) return { ...fromSetting, source: 'BK_LIGHT_SIZE' };
   const known = VARIANTS[variant];
   if (!known) {
-    throw new BkLightError(`panel variant "${variant}" has no known size; pass width and height to connect()`);
+    throw new BkLightError(
+      `panel variant "${variant}" has no known size; pass size (e.g. "64x16") or width and height to connect(), ` +
+        'or set BK_LIGHT_SIZE',
+    );
   }
-  return { width: known.width, height: known.height };
+  return { width: known.width, height: known.height, source: 'handshake' };
 }
 
 function validate(o) {
@@ -83,6 +135,8 @@ function validate(o) {
   checkBrightness(o.brightness);
   if (o.fit !== 'exact' && o.fit !== 'crop') throw new RangeError(`fit must be 'exact' or 'crop', got ${o.fit}`);
   if ((o.width === undefined) !== (o.height === undefined)) throw new RangeError('pass both width and height, or neither');
+  if (o.size !== undefined) parseSize(o.size);
+  sizeFromSetting(process.env.BK_LIGHT_SIZE); // fail early on a malformed setting
   for (const k of ['width', 'height']) {
     if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k] > 0)) throw new RangeError(`${k} must be a positive integer`);
   }
@@ -128,7 +182,9 @@ export class BkLightDisplay extends EventEmitter {
     }
     try {
       await session.open();
-      const size = resolvePanelSize(session.variant, o.width, o.height);
+      const deviceName = transport.info?.name ?? '';
+      const size = resolvePanelSize(session.variant, o.width, o.height, { size: o.size, deviceName });
+      logger.info('panel size', { ...size, variant: session.variant, name: deviceName });
       return new BkLightDisplay(session, { ...o, logger, panelWidth: size.width, panelHeight: size.height });
     } catch (err) {
       await session.close();

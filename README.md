@@ -101,6 +101,22 @@ Every example accepts `--preview out.png`, which also writes each frame as an 8�
 Combine it with `--mock` to design layouts without a panel. The images below were made
 that way.
 
+### Panel size (32×32, 64×16, …)
+
+The driver reads the size from the panel's handshake: ACT1026 means 32×32, ACT1025 means 64×16.
+Every example lays itself out for the size it gets. To override the detected size, for example
+when a panel answers with the wrong variant:
+
+```sh
+node examples/f1-countdown.js --size 64x16          # one run
+export BK_LIGHT_SIZE=64x16                           # every run, every panel
+export BK_LIGHT_SIZE='LED_BLE_A1B2=64x16,LED_BLE_C3D4=32x32'   # per panel, by advertised name
+```
+
+The per-panel form matches on the start of the name `npx bk-light-scan` shows, so with two panels
+each one gets its own layout. Run with `BK_LIGHT_DEBUG=1` to see which size was picked and why.
+With `--mock`, the fake panel reports 64×16, so add `--size 32x32` to preview the square layouts.
+
 ## Programs
 
 ### URL latency monitor
@@ -180,6 +196,7 @@ Scans, connects, performs the handshake and detects the panel size.
 | `address` | `env.BK_LIGHT_ADDRESS` | MAC address, any separator (not on macOS). A UUID here is used as `id`, so a bleak-style `BK_LIGHT_ADDRESS` keeps working. The env var is ignored if `id`, `address` or `name` is passed. |
 | `name` | `'LED_BLE_'` | Advertised name prefix, used when no `id`/`address`. |
 | `width`, `height` | from variant | Physical size. ACT1025 → 64×16, ACT1026 → 32×32. |
+| `size` | `env.BK_LIGHT_SIZE` | Physical size as `"64x16"`. `BK_LIGHT_SIZE` may also list sizes per device-name prefix: `"LED_BLE_A1B2=64x16,LED_BLE_C3=32x32"`. Precedence: `width`/`height` > `size` > `BK_LIGHT_SIZE` > handshake. |
 | `brightness` | `1` | `0` black … `1` unchanged; `> 1` brightens and clamps. |
 | `rotation` | `0` | `0 \| 90 \| 180 \| 270`, counter-clockwise. |
 | `fit` | `'exact'` | `'exact'` rejects a wrong canvas size; `'crop'` crops/pads top-left. |

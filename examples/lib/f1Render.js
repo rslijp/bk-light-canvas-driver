@@ -150,8 +150,8 @@ export class RaceRenderer {
   draw(ctx, w, h, { rows, status, leaderLap, tick, nowMs }) {
     clear(ctx, w, h);
     const wide = w >= 2 * h;
-    // Wide: 5-px rows with the blank line at the bottom, since some panels drop the last row.
-    const ys = wide ? [0, 5, 10] : [0, 11, 22];
+    // 64x16: leader, 1-px gap, then the two chasers (uses all 16 rows).
+    const ys = wide ? [0, 6, 11] : [0, 11, 22];
     rows.slice(0, 3).forEach((r, i) => {
       const y = ys[i];
       const flashing = (this.flashUntil.get(r.number) ?? 0) > nowMs;
