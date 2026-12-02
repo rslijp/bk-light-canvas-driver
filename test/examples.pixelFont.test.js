@@ -38,7 +38,7 @@ test('drawText is case-insensitive and draws unknown chars as ?', () => {
   const b = recorder(); drawText(b, 'AB', 0, 0, '#f00');
   assert.deepEqual([...a.lit.keys()].sort(), [...b.lit.keys()].sort());
   const q = recorder(); drawText(q, '?', 0, 0, '#f00');
-  const u = recorder(); drawText(u, '~', 0, 0, '#f00');
+  const u = recorder(); drawText(u, '@', 0, 0, '#f00');
   assert.deepEqual([...u.lit.keys()].sort(), [...q.lit.keys()].sort());
 });
 
