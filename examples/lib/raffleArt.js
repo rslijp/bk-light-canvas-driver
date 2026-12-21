@@ -1,0 +1,1274 @@
+// 99 pixel pictures, one per raffle number, each with a (sometimes silly) link to its number.
+// A picture is at most 12x12. One character is one LED; '.' is see-through, see PALETTE.
+
+export const PALETTE = Object.freeze({
+  K: '#000000', W: '#ffffff', L: '#b8c0c8', S: '#606870', R: '#ff2020', O: '#ff8010', Y: '#ffe020',
+  G: '#30e040', D: '#108030', B: '#3080ff', N: '#2030a0', C: '#40e0ff', P: '#ff70b0', V: '#a040ff',
+  M: '#905020', T: '#ffc080',
+});
+
+/** Largest picture width and height. */
+export const ART_SIZE = 12;
+
+const pictures = new Map();
+
+function art(number, title, why, motion, picture) {
+  const rows = picture.split('\n').map((r) => r.trim()).filter(Boolean);
+  const width = Math.max(...rows.map((r) => r.length));
+  pictures.set(number, Object.freeze({
+    number, title, why, motion, width, height: rows.length, rows: rows.map((r) => r.padEnd(width, '.')),
+  }));
+}
+
+/**
+ * The picture for a number from 1 to 99.
+ * @returns {{number: number, title: string, why: string, width: number, height: number, rows: string[],
+ *   motion: 'bounce'|'sway'|'shake'|'fly'|'spin'|'float'}}
+ */
+export function pictureFor(number) {
+  const p = pictures.get(number);
+  if (!p) throw new RangeError(`no picture for ${number}`);
+  return p;
+}
+
+art(1, 'gold cup', 'number one', 'bounce', `
+  ..YYYYYYYY..
+  YYYWYYYYYYYY
+  Y.YWYYYYYO.Y
+  Y.YWYYYYYO.Y
+  YYYYYYYYYOYY
+  ...YYYYYO...
+  ....YYYO....
+  .....YO.....
+  .....YO.....
+  ...YYYYYO...
+  ...MMMMMM...`);
+art(2, 'swan', 'a 2 is a swan', 'sway', `
+  ..WWW.......
+  .WWKWW......
+  OOWWWW......
+  O...WW......
+  ....WW....W.
+  ...WWW..WWWW
+  ..WWWWWWWWWW
+  ..WWWWLLLWW.
+  ..WWWWWWWW..
+  ...WWWWWW...
+  BBCBBCBBCBBC`);
+art(3, 'three-eyed alien', 'one eye each', 'bounce', `
+  G....G....G.
+  .G...G...G..
+  ..GGGGGGG...
+  .GGGGGGGGG..
+  GWWGWWWGWWG.
+  GWKGWKWGKWG.
+  GWWGWWWGWWG.
+  GGGGGGGGGGG.
+  .GGKKKKKGG..
+  ..GGWKWGG...
+  ...GGGGG....
+  ..GG...GG...`);
+art(4, 'lucky clover', 'four leaves', 'spin', `
+  ..GG...GG...
+  .GGGG.GGGG..
+  .GGGGGGGGG..
+  ..GGGDGGG...
+  ....DDD.....
+  ..GGGDGGG...
+  .GGGGGGGGG..
+  .GGGGDGGGG..
+  ..GG.D.GG...
+  .....DD.....
+  ......DD....`);
+art(5, 'high five', 'five fingers', 'sway', `
+  .....T......
+  ...T.T.T....
+  ...T.T.T.T..
+  ...T.T.T.T..
+  ...T.T.T.T..
+  T..TTTTTTT..
+  TT.TTTTTTT..
+  .TTTTTTTTT..
+  ..TTTTTTTT..
+  ...TTTTTT...
+  ....BBBB....
+  ....BBBB....`);
+art(6, 'ladybird', 'six legs', 'shake', `
+  ...S....S...
+  ....SKKS....
+  ...LLLLLL...
+  ...LWLLWL...
+  S.RRRSSRRR.S
+  .SRRRSSRRRS.
+  ..RKRSSRKR..
+  SSRRRSSRRRSS
+  ..RRKSSKRR..
+  .SRRRSSRRRS.
+  S..RRSSRR..S`);
+art(7, 'rainbow', 'seven colours', 'float', `
+  ...RRRRRR...
+  .RROOOOOORR.
+  .ROOYYYYOOR.
+  ROYYGGGGYYOR
+  ROYGCCCCGYOR
+  ROYGCBBCGYOR
+  ROYGB..BGYOR
+  WWWGB..BGWWW
+  WWWW....WWWW
+  .WW......WW.`);
+art(8, 'octopus', 'eight arms', 'float', `
+  ...PPPPPP...
+  ..PPPPPPPP..
+  .PPPPPPPPPP.
+  .PWWPPPPWWP.
+  .PWKPPPPKWP.
+  .PPPPKKPPPP.
+  .PPPPPPPPPP.
+  PPPPPPPPPPPP
+  P.PP.PP.PP.P
+  P.P.P..P.P.P
+  ..P.P..P.P..
+  .P..P..P..P.`);
+art(9, 'cat', 'nine lives', 'sway', `
+  O..........O
+  OO........OO
+  OPOOOOOOOOPO
+  OOOOMOOMOOOO
+  OGGOOOOOOGGO
+  OGKOOOOOOKGO
+  OOOOOPPOOOOO
+  WOWOWKKWOWOW
+  OOOOWWWWOOOO
+  WOWOOWWOOWOW
+  ..OOOOOOOO..`);
+art(10, 'bowling pin', 'ten pins', 'shake', `
+  .....WW.....
+  ....WWWW....
+  ....KWWK....
+  ....WWWW....
+  ....RRRR....
+  .....WW.....
+  ....RRRR....
+  ...WWWWWW...
+  ..WWWKKWWW..
+  ..WWWWWWWW..
+  ...WWWWWW...
+  ....WWWW....`);
+art(11, 'football', 'eleven a side', 'spin', `
+  ...WWWWWW...
+  .WWWKKKWWWW.
+  .WWKKKKKWWW.
+  WWWWKKKWWWKW
+  WKWWWKWWWKKW
+  KKWWWWWWWKKW
+  KKWWKKKWWWKW
+  WKWKKKKKWWWW
+  WWWWKKKWWWWW
+  .WWWWKWWWWW.
+  .WWKWWWWKWW.
+  ...WWWWWW...`);
+art(12, 'fried egg', 'eggs come by the dozen', 'sway', `
+  ...WWWW.....
+  .WWWWWWWWW..
+  .WWWWWWWWWW.
+  WWWYYYYWWWW.
+  WWYYYYYYWWWW
+  WWYKYYKYWWWW
+  WWYYYYYYWWWW
+  WWYRYYRYWWW.
+  .WWYRRYWWWW.
+  .WWWWWWWWW..
+  ..WWWW.WW...`);
+art(13, 'ghost', 'unlucky for some', 'float', `
+  ...WWWWWW...
+  ..WWWWWWWW..
+  .WWWWWWWWWW.
+  .WBBWWWWBBW.
+  .WBKWWWWKBW.
+  .WWWWWWWWWW.
+  .WPWWKKWWPW.
+  .WWWWKKWWWW.
+  .WWWWWWWWWW.
+  .WWWWWWWWWW.
+  .WW.WWWW.WW.
+  .W...WW...W.`);
+art(14, 'heart', '14 February', 'bounce', `
+  .RRR....RRR.
+  RRPRR..RRRRR
+  RPWRRRRRRRRR
+  RPRRRRRRRRRR
+  RRRKRRRRKRRR
+  RRRKRRRRKRRR
+  .RRRRRRRRRR.
+  ..RRRKKRRR..
+  ...RRRRRR...
+  ....RRRR....
+  .....RR.....`);
+art(15, 'tennis racket', 'fifteen love', 'sway', `
+  .RRRR.......
+  RLWLWR...GG.
+  RWLWLR..GGWG
+  RLWLWR..GWGG
+  RWLWLR...GG.
+  .RRRRR......
+  ....RRR.....
+  ......MM....
+  .......MM...
+  ........MM..
+  .........MM.`);
+art(16, 'cupcake', 'sweet sixteen', 'bounce', `
+  .....RR.....
+  .....RR.....
+  ....PPPP....
+  ...PPWPPP...
+  ..PPPPPPYP..
+  .PYPPPPPPPP.
+  .PPPPCPPPWP.
+  .OMOMOMOMOM.
+  ..MOMOMOMO..
+  ..MOMOMOMO..
+  ...OMOMOM...`);
+art(17, 'cicada', 'sleeps 17 years', 'shake', `
+  R..........R
+  .RDDDDDDDDR.
+  RRDDDDDDDDRR
+  ..DDKDDKDD..
+  .CCDDDDDDCC.
+  CCWCDYYDCWCC
+  CWCCDDDDCCWC
+  CWCCDYYDCCWC
+  CWCCDDDDCCWC
+  CCC.DYYD.CCC
+  .C...DD...C.`);
+art(18, 'beer', 'old enough now', 'sway', `
+  ..WW.WWW....
+  .WWWWWWWW...
+  .WWWWWWWW...
+  .YWYYWYYYYY.
+  .YYYYYYYY.Y.
+  .YKYYYKYY.Y.
+  .YKYYYKYY.Y.
+  .YYYYYYYY.Y.
+  .YYKKKYYYYY.
+  .YYYYYYYY...
+  .OOOOOOOO...`);
+art(19, 'golf hole', 'after 18, the bar', 'sway', `
+  ....WRRR....
+  ....WRRRRR..
+  ....WRRRRRR.
+  ....WRRRR...
+  ....WRR.....
+  ....W.......
+  ....W.......
+  ....W....WW.
+  ..GGWGG..WW.
+  .GGKKKGGGGGG
+  GGGGGGGGGGGG
+  .DDDDDDDDDD.`);
+art(20, 'glasses', '20/20 vision', 'bounce', `
+  L..........L
+  L..........L
+  VVVVV..VVVVV
+  VCWCV..VCWCV
+  VWKKVVVVKKWV
+  VCKKV..VKKCV
+  VCCCV..VCCCV
+  .VVV....VVV.
+  ............
+  ..R......R..
+  ...RRRRRR...`);
+art(21, 'ace', 'blackjack', 'spin', `
+  WWWWWWWWWW
+  WRWWWWWWWW
+  WWWWWWWWWW
+  WWRRWWRRWW
+  WRRRRRRRRW
+  WRRRRRRRRW
+  WRRRRRRRRW
+  WWRRRRRRWW
+  WWWRRRRWWW
+  WWWWRRWWWW
+  WWWWWWWWRW
+  WWWWWWWWWW`);
+art(22, 'rubber duck', 'two little ducks', 'sway', `
+  ....YYYY....
+  ...YYYYYY...
+  ...YKYYYY...
+  .OOYYYYYY...
+  .OOOYYYY....
+  ....YYY...Y.
+  ..YYYYYYYYY.
+  .YYYYOOOYYY.
+  .YYYYYOOYYY.
+  ..YYYYYYYY..
+  CBBCBBCBBCBB
+  BBBBBBBBBBBB`);
+art(23, 'basketball', 'a famous shirt', 'spin', `
+  ...OOMOOO...
+  .OOOOMOOOOO.
+  .MOOOMOOOMO.
+  OOMOOMOOMOOO
+  OOOMOMOMOOOO
+  MMMMMMMMMMMM
+  OOOMOMOMOOOO
+  OOMOOMOOMOOO
+  OOMOOMOOMOOO
+  .MOOOMOOOMO.
+  .OOOOMOOOOO.
+  ...OOMOOO...`);
+art(24, 'alarm clock', 'hours in a day', 'shake', `
+  .RR......RR.
+  RRR.RRRR.RRR
+  RR.RWWWWR.RR
+  ..RWWWWWWR..
+  .RWWWKWWWWR.
+  .RWWWKWWWWR.
+  .RWWWKKKWWR.
+  .RWWWWWWWWR.
+  ..RWWWWWWR..
+  ...RRRRRR...
+  ..RR....RR..`);
+art(25, 'christmas tree', '25 December', 'sway', `
+  .....YY.....
+  .....YY.....
+  .....GG.....
+  ....GGRG....
+  ...GGGGGG...
+  ....GYGG....
+  ...GGGGBG...
+  ..GRGGGGGG..
+  ...GGGYGG...
+  ..GGBGGGRG..
+  .GGGGGRGGGG.
+  .....MM.....`);
+art(26, 'running shoe', 'marathon miles', 'shake', `
+  ......RRR...
+  LLL...RRRR..
+  ......RWRR..
+  .LL...RRWR..
+  ......RRRWR.
+  LLL.RRRRWRR.
+  ...RRRRRRRR.
+  .L.RYYYYRRR.
+  ...RRRRYYRR.
+  ..WWWWWWWWWW
+  ..WWWWWWWWWW`);
+art(27, 'rock guitar', 'the 27 club', 'shake', `
+  .........MMM
+  .........MWM
+  ........YMM.
+  .......YY...
+  .R....YY....
+  RRR..YY.....
+  RRRRYY..R...
+  .RRYYRRRR...
+  .RRKKRRR....
+  RRRKKRR.....
+  RWRRRRR.....
+  .RRRRR......`);
+art(28, 'sleepy moon', 'lunar month', 'float', `
+  ....YYYY..W.
+  ..YYYY......
+  .YYYY...W...
+  .YYYY.......
+  YYKYYY....W.
+  YKYYYYO.....
+  YYYYYY......
+  YYYRYY......
+  .YYYRR....Y.
+  .YYYYY...YY.
+  ..YYYYYYYY..
+  ....YYYY....`);
+art(29, 'frog', 'leap day', 'bounce', `
+  ..GGG..GGG..
+  .GWWGGGGWWG.
+  .GWKGGGGKWG.
+  .GGGGGGGGGG.
+  GGGGGGGGGGGG
+  GRRRRRRRRRRG
+  GGRPPPPPPRGG
+  .GGGGGGGGGG.
+  ..GYYYYYYG..
+  GG.GYYYYG.GG
+  GGG.GGGG.GGG`);
+art(30, 'snail', '30 km/h zone', 'sway', `
+  .........T.T
+  .........T.T
+  ...OOOO..TTT
+  ..OMMMMO.TKT
+  .OMOOOOMOTTT
+  .OMOMMOMOTRT
+  .OMOMOOMOTT.
+  .OMOOMMMOTT.
+  ..OMMOOO.TT.
+  TTTTTTTTTTT.
+  .TTTTTTTTT..
+  L.L.L.......`);
+art(31, 'pumpkin', '31 October', 'shake', `
+  .....DD.....
+  ....DD......
+  ..OOOOOOOO..
+  .OOOOOOOOOO.
+  OOYOOOOOOYOO
+  OYYYOOOOYYYO
+  OOOOOYYOOOOO
+  OYOOOOOOOOYO
+  OYYYOYYOYYYO
+  .OYYYYYYYYO.
+  ..OOYOOYOO..`);
+art(32, 'tooth', 'a full set', 'bounce', `
+  .WWW....WWW.
+  WWWWWWWWWWWW
+  WWWWWWWWWWLW
+  WWKWWWWKWWLW
+  WWKWWWWKWWLW
+  WPWWWWWWPWLW
+  .WWKKKKWWLW.
+  .WWWRRWWWLW.
+  ..WWWWWWLW..
+  ..WWW..WWL..
+  ..WW....WL..
+  ...W....W...`);
+art(33, 'vinyl record', '33 rpm', 'spin', `
+  ...SSSSSS...
+  .SSLSSSSSSS.
+  .SLSSKKSSSS.
+  SLSSKSSKSSSS
+  SSSKRRRRKSSS
+  SSKSRWWRSKSS
+  SSKSRWWRSKSS
+  SSSKRRRRKSSS
+  SSSSKSSKSSLS
+  .SSSSKKSSLS.
+  .SSSSSSSLSS.
+  ...SSSSSS...`);
+art(34, 'cheese', 'please, sir, more', 'shake', `
+  ........YYY.
+  ......YYYYYY
+  ....YYYYYYYY
+  ..YYYYYYYYYY
+  YYYYYYYYYYYY
+  OOOOOOOOOOOO
+  YYYOYYYYYYYY
+  YYOOYYYOOYYY
+  YYYYYYYOOYYY
+  YYYYOYYYYYYY
+  YYYYYYYYYYOY`);
+art(35, 'camera', '35 mm film', 'shake', `
+  ....LLLL...Y
+  .RR.LLLL..YY
+  SSSSSSSSSSSS
+  LLLLLLLLLLYL
+  SSSSNNNNSSSS
+  SSSNBBBBNSSS
+  SSSNBWBBNSSS
+  SSSNBBBBNSSS
+  SSSNBBBBNSSS
+  SSSSNNNNSSSS
+  LLLLLLLLLLLL`);
+art(36, 'pencil', 'box of 36 colours', 'shake', `
+  .........PP.
+  ........PPPP
+  .......LPPPP
+  ......YLLPP.
+  .....YYYLL..
+  ....YYYOY...
+  ...YYYOY....
+  ..YYYOY.....
+  .TYYOY......
+  .TTOY.......
+  .KTT........
+  R...........`);
+art(37, 'thermometer', 'body temperature', 'bounce', `
+  ....WWW.....
+  ...WKKKW....
+  ...WKKKWLL..
+  ...WKRKW....
+  ...WKRKWL...
+  ...WKRKW....
+  ...WKRKWLL..
+  ..WWRRRWW...
+  ..WRWRRRW...
+  ..WRRRRRW...
+  ..WWRRRWW...
+  ...WWWWW....`);
+art(38, 'fever face', 'stay in bed', 'shake', `
+  .BBB........
+  BWBWBYYYY...
+  .BBBYYYYYYY.
+  ..YYBBYYYYY.
+  .YYYYYBBYYYY
+  .YKYKYYKYKYY
+  .YYKYYYYKYYY
+  .YKYKYYKYKYY
+  .YRYYYYYYRYY
+  ..YYKKKKKYRR
+  ...YYYYYRRW.
+  ....YYYYYR..`);
+art(39, 'spy', 'thirty-nine steps', 'sway', `
+  ...MMMMMM...
+  ...MMMMMM...
+  ...KRRRRR...
+  .MMMMMMMMMM.
+  ..TTTTTTTT..
+  .SSSSTTSSSS.
+  .SWSSSSSWSS.
+  ..SSTTTTSS..
+  ..TTTTTTTT..
+  ..MMMTTMMM..
+  .MM.MMMM.MM.
+  ...TTTTTT...`);
+art(40, 'treasure', 'forty thieves', 'bounce', `
+  ..C...Y..R..
+  .YYRYYYYCYY.
+  YYYYYCYYYYYY
+  MMMMMMMMMMMM
+  MOOOOYYOOOOM
+  MMMMMYKMMMMM
+  MOOOOYYOOOOM
+  MOOOOOOOOOOM
+  MMMMMMMMMMMM
+  MOOOOOOOOOOM
+  MMMMMMMMMMMM`);
+art(41, 'wooden shoe', 'very Dutch size', 'bounce', `
+  .......YYYY.
+  .....YYKKKKY
+  Y...YYYKKKKY
+  YY.YYYYYYYYY
+  YYYYYYYYYYYY
+  YYYRYRYYYYYY
+  YYRYRYRYYYYY
+  .YYYRYYYYYYY
+  ..YYYYYYYYYY
+  ...OOO..OOOO`);
+art(42, 'the big answer', 'to everything', 'float', `
+  ..W.........
+  ....OOOO...W
+  ...OYOOOO.LL
+  ..OYOOOOLLL.
+  ..OOMMLLLO..
+  ..OLLLLOOO..
+  .LLLLOOMMO..
+  LLL.OOOOO...
+  LL.W.OOO....
+  .........W..`);
+art(43, 'cocktail', 'one liqueur', 'sway', `
+  .........PP.
+  ........PWP.
+  W.......G..W
+  WWWWWWWGWWWW
+  .WOOOOGOOOW.
+  ..WOOGOOOW..
+  ...WRROOW...
+  ....WRRW....
+  .....WW.....
+  .....WW.....
+  .....WW.....
+  ...WWWWWW...`);
+art(44, 'underpants', 'droopy drawers', 'float', `
+  BBBBBBBBBBBB
+  WWWWWWWWWWWW
+  WRWWWWWWWRWW
+  RRRWWWWWRRRW
+  WRWWRWWWWRWW
+  WWWRRRWWWWWW
+  WWWWRWWWWWRW
+  WRWWWWWWWRRR
+  RRRWWLLWWWRW
+  WRWWWL.LWWWW
+  WWWWL..LWWWW
+  BBBB....BBBB`);
+art(45, 'pizza slice', 'a 45 degree cut', 'sway', `
+  .MMOOOOOOMM.
+  MOOOOOOOOOOM
+  .YYYYYYYYYY.
+  .YRRYYYYGYY.
+  ..RRYYYRRY..
+  ..YYGYYRRY..
+  ...YYYYYY...
+  ...YRRYYY...
+  ....RRGY....
+  ....YYYY....
+  .....YY.....
+  .....Y......`);
+art(46, 'DNA', '46 chromosomes', 'spin', `
+  .B........P.
+  .BB......PP.
+  ..BBCCGGPP..
+  ...BB..PP...
+  .....PP.....
+  ...PP..BB...
+  ..PPYYRRBB..
+  .PP......BB.
+  .PPGGCCYYBB.
+  ..PP....BB..
+  ...PPYYBB...
+  .....BB.....`);
+art(47, 'ninja', 'one of 47', 'shake', `
+  ...NNNNNN.L.
+  ..NNNNNNNNL.
+  .NNNNNNNNNL.
+  .RRRRRRRRRL.
+  RRTTTTTTTTL.
+  R.TWKTTKWTL.
+  .RTTTTTTTTL.
+  .NNNNNNNNNL.
+  .NNNNNNNNYYY
+  ..NNNNNNNNM.
+  ..RRRRRRRRM.
+  ..NNNNNNNN..`);
+art(48, 'palm island', '48 hour weekend', 'sway', `
+  ..GGG.GGG...
+  .GGGGGGGGGG.
+  GG.GGMGGG.GG
+  G.GG.MM.GG.G
+  .GG..MM..GG.
+  .G....MM..G.
+  ......MM....
+  .....MM.....
+  ...YYYYYYY..
+  .YYYYYYYYYY.
+  BBCBBBCBBBCB
+  .BBBBCBBBBB.`);
+art(49, 'gold miner', 'gold rush of 49', 'shake', `
+  ...LLLLL....
+  ..LL...LLL..
+  .LL...MM.LL.
+  .L...MM...L.
+  ....MM....L.
+  ...MM.......
+  ..MM....Y...
+  .MM...YYYYY.
+  MM...YYWYYOY
+  M...YYYYOYYY
+  ....YOYYYYYY`);
+art(50, 'old Abraham', 'Dutch 50th birthday', 'sway', `
+  ..RRRRRRRR..
+  .RWRWRWRWRR.
+  .TTTTTTTTTT.
+  .TWWTTTTWWT.
+  .TTKTTTTKTT.
+  .TTTTOOTTTT.
+  .WWWWOOWWWW.
+  .WWWWWWWWWW.
+  .WWWRRRRWWW.
+  ..WWWWWWWW..
+  ...WWWWWW...
+  ....WWWW....`);
+art(51, 'UFO', 'Area 51', 'fly', `
+  ....CCCC....
+  ...CGGGGC...
+  ..CGKGGKGC..
+  ..CGGGGGGC..
+  .LLLLLLLLLL.
+  LRLLYLLYLLRL
+  SSSSSSSSSSSS
+  ..SSSSSSSS..
+  ....YYYY....
+  ...YYYYYY...
+  ..Y.YYYY.Y..
+  .Y..Y..Y..Y.`);
+art(52, 'joker', 'deck of cards', 'shake', `
+  Y..........Y
+  RR..VVVV..GG
+  RRRVVVVVVGGG
+  RRRRVVVVGGGG
+  .RRRVVVVGGG.
+  ..WWWWWWWW..
+  ..WBWWWWBW..
+  ..WKWRRWKW..
+  .RWWWRRWWWR.
+  ..RWWWWWWR..
+  ..WRRRRRRW..
+  ...WWWWWW...`);
+art(53, 'robot', 'prime machine', 'shake', `
+  .....RR.....
+  .....LL.....
+  .LLLLLLLLLL.
+  .LCCLLLLCCL.
+  RLCKLLLLKCLR
+  RLCCLLLLCCLR
+  .LLLLLLLLLL.
+  .LSWSWSWSWL.
+  .LLLLLLLLLL.
+  ....SSSS....
+  .LLLYLRLGLL.
+  .LLLLLLLLLL.`);
+art(54, 'disco ball', 'studio nights', 'spin', `
+  .....LL.....
+  .....LL.....
+  ...CWCPLP...
+  ..WCWPWPLV..
+  .CWYWCWPWVL.
+  .WYWCWCWPLV.
+  .CWYWCWPWVL.
+  .WGWYWCWVWV.
+  .GWGWYWVWVL.
+  ..WGWYWVWV..
+  ...GWBWBW...
+  Y....WB....Y`);
+art(55, 'race car', '55 in the fast lane', 'shake', `
+  ....RRRRR...
+  ...RCCRCCR..
+  ..RCCCRCCCR.
+  YRRRRRRRRRRR
+  RRRWWWRRRRRR
+  RRRWWWRRRRRR
+  RSSSRRRRSSSR
+  .SLS....SLS.
+  .SSS....SSS.`);
+art(56, 'telephone', '56k modem', 'shake', `
+  .GGGGGGGGGG.
+  GGGGGGGGGGGG
+  GGG......GGG
+  GGG.GGGG.GGG
+  ...GGGGGG...
+  ..GGWWWWGG..
+  ..GWWKKWWG..
+  .GGWKGGKWGG.
+  .GGWWKKWWGG.
+  .GGGWWWWGGG.
+  .GGGGGGGGGG.`);
+art(57, 'ketchup', '57 varieties', 'bounce', `
+  ....WWWW....
+  ....WWWW....
+  .....RR.....
+  ....RRRR....
+  ...RRRRRR...
+  ...RPRRRR...
+  ...WWWWWW...
+  ...WKWWKW...
+  ...WWWWWW...
+  ...WKKKKW...
+  ...WWWWWW...
+  ...RRRRRR...`);
+art(58, 'burger', 'lunch is served', 'bounce', `
+  ...OOOOOO...
+  ..OOWOOWOO..
+  .OWOOWOOOWO.
+  .OOOOOOOOOO.
+  GGGGGGGGGGGG
+  .GRRRGGRRRG.
+  YYYYYYYYYYYY
+  .YMMMYMMMYM.
+  .MMMMMMMMMM.
+  .OOOOOOOOOO.
+  ..OOOOOOOO..`);
+art(59, 'bomb', 'one second left', 'shake', `
+  .........Y.Y
+  ..........O.
+  .......LLY.Y
+  ......L.....
+  ....SSS.....
+  ..SSSSSSS...
+  .SLLSSSSSS..
+  .SLSSSSSSS..
+  .SSWKSWKSS..
+  .SSSSSSSSS..
+  ..SSRRRSS...
+  ....SSS.....`);
+art(60, 'hourglass', 'sixty seconds', 'spin', `
+  MMMMMMMMMM
+  .CKKKKKKC.
+  .CYYYYYYC.
+  .CYYYYYYC.
+  ..CYYYYC..
+  ...CYYC...
+  ...CYYC...
+  ..CKYKKC..
+  .CKKYKKKC.
+  .CKYYYYKC.
+  .CYYYYYYC.
+  MMMMMMMMMM`);
+art(61, 'penguin', 'far down south', 'sway', `
+  ....BBBB....
+  ...BBBBBB...
+  ..BWWBBWWB..
+  ..BWKWWKWB..
+  ..BWWOOWWB..
+  .BBWWOOWWBB.
+  BBBWWWWWWBBB
+  B.BWWWWWWB.B
+  ..BWWWWWWB..
+  ..BBWWWWBB..
+  ...BBBBBB...
+  ..OOO..OOO..`);
+art(62, 'loose screw', 'turn the screw', 'spin', `
+  ..LLLLLLLL..
+  .LLLLLLLLLL.
+  .KKKKKKKKKK.
+  ..LLLLLLLL..
+  ....LLLL....
+  ...SSLLLL...
+  ....LLSS....
+  ...SSLLLL...
+  ....LLSS....
+  ...SSLLL....
+  ....LLS.....
+  .....L......`);
+art(63, 'feather', 'tickle me', 'float', `
+  .........CC.
+  ......CCCWC.
+  .....CCCWCC.
+  ....BCCWCC..
+  ...BBCWCCC..
+  ..BBBWCCC...
+  ..BBWBBC....
+  .BBWBBB.....
+  .BWBBB......
+  .WBB........
+  W...........
+  W...........`);
+art(64, 'chess knight', '64 squares', 'bounce', `
+  .....W.W....
+  ...WWWWWS...
+  ..WWWWWWWS..
+  .WWKWWWWWS..
+  WWWWWWWWWWS.
+  WKWWWWWWWWS.
+  .WW..WWWWWS.
+  ....WWWWWWS.
+  ...WWWWWWS..
+  ...WWWWWS...
+  ..WWWWWWWWS.
+  .SSSSSSSSSS.`);
+art(65, 'gone fishing', 'retired at last', 'sway', `
+  .....L......
+  .....L......
+  .....L......
+  ..O..L...OO.
+  ..OO.L..OO..
+  ...OOOOOOO..
+  .OOOOWOOOOO.
+  OWWOOOWOOOOO
+  OWKOOWOOOOO.
+  OOOOOOWOOO..
+  .OOOOOOO.O..
+  ....OO......`);
+art(66, 'desert road', 'the famous route', 'float', `
+  ....YYYY....
+  ...YYYYYY...
+  OO.YYYYYY.OO
+  OOOOOOOOOOOO
+  MMMMMSSMMMMM
+  MMMMSWWSMMMM
+  GMMMSSSSMMMM
+  MMMSSWWSSMMG
+  MMMSSWWSSMMM
+  MGSSSSSSSSMM
+  MMSSSWWSSSMM
+  MSSSSWWSSSSM`);
+art(67, 'so-so', 'six, seven...', 'bounce', `
+  ....YYYY....
+  ..YYYYYYYY..
+  ..YWWYYWWY..
+  ..YWKYYWKY..
+  TTYYYYYYYYTT
+  TTYYKKKYYYTT
+  T.YYYYYKYY.T
+  R..YYYYYY..R
+  RR.RRRRRR.RR
+  .RRRRRRRRRR.
+  ...RRRRRR...`);
+art(68, 'hippie flower', 'peace, man', 'spin', `
+  ....PPPP....
+  .PP.PPPP.PP.
+  PPPPPPPPPPPP
+  PPPPYYYYPPPP
+  .PPYYYYYYPP.
+  PPPYKYYKYPPP
+  PPPYYYYYYPPP
+  .PPYRYYRYPP.
+  PPPPYRRYPPPP
+  PPPPPPPPPPPP
+  .PP.PPPP.PP.
+  ....PPPP....`);
+art(69, 'yin and yang', 'any way up', 'spin', `
+  ...WWWWWW...
+  .WWWWWWWBBB.
+  .WWWWWWWWBB.
+  WWWWBBWWWBBB
+  WWWWBBWWWBBB
+  WWWWWWWWBBBB
+  WWWWBBBBBBBB
+  WWWBBBWWBBBB
+  WWWBBBWWBBBB
+  .WWBBBBBBBB.
+  .WWWBBBBBBB.
+  ...BBBBBB...`);
+art(70, 'big afro', 'the seventies', 'bounce', `
+  ..MMMMMMMM..
+  .MMMMMMMMMM.
+  MMMMMMMMMMMM
+  MMMMMMMMMMMM
+  MMRRRRRRRRMM
+  MMTTTTTTTTMM
+  MMOOOTTOOOMM
+  MMOWOOOOWOMM
+  MMOOOTTOOOMM
+  .MTTTTTTTTM.
+  ..TTWWWWTT..
+  ...TTTTTT...`);
+art(71, 'drum', 'bang on it', 'shake', `
+  TT........TT
+  .TT......TT.
+  ..TT....TT..
+  ...WW..WW...
+  ..WWWWWWWW..
+  YYYYYYYYYYYY
+  RWRRRWRRRWRR
+  RRWRWRWRWRWR
+  RRRWRRRWRRRW
+  YYYYYYYYYYYY
+  ..RRRRRRRR..`);
+art(72, 'cactus hug', 'free hugs', 'sway', `
+  ....PRP.....
+  ....GGGG....
+  ...GGGGGG.G.
+  .G.GKGGKG.GG
+  GG.GGGGGG.GG
+  GG.GRGGRG.GG
+  GGGGGRRGGGG.
+  .GGGGGGGGG..
+  ...GWGGGG...
+  ...GGGGWG...
+  ..OOOOOOOO..
+  ...MMMMMM...`);
+art(73, 'bee', 'queen bee', 'fly', `
+  ...CC..CC...
+  ..CWWC.CWC..
+  ..CWWCCWWC..
+  ...CWWCWC...
+  ..YYSYYSYY..
+  .YYYSYYSYYY.
+  YYKYSYYSYYYS
+  YYYYSYYSYYYS
+  YRRYSYYSYYY.
+  .YYYSYYSYY..
+  ...Y..Y.....`);
+art(74, 'candy', 'the candy store', 'spin', `
+  P..........P
+  PP..PPPP..PP
+  PPPPWWPPPPPP
+  .PPWWPPPWPP.
+  .PWWPPPWWPP.
+  .PWPPPWWPPP.
+  .PPPPWWPPWP.
+  .PPPWWPPWWP.
+  PPPPWPPWWPPP
+  PP..PPPP..PP
+  P..........P`);
+art(75, 'diamond', 'diamond jubilee', 'spin', `
+  ..CCCCCCCC..
+  .CWWCCCCBBC.
+  CWWCCCCCCBBC
+  CCCCCCCCCCCC
+  .CWCBCCBCBC.
+  .CWCBCCBCBC.
+  ..CWCCCCBC..
+  ...CWCCBC...
+  ....CWBC....
+  .....CC.....
+  W..........W`);
+art(76, 'trumpet', '76 big horns', 'shake', `
+  ..........Y.
+  ...L.L.L.YY.
+  ...Y.Y.YYYO.
+  YYYYYYYYYYO.
+  Y..Y.Y.YYYO.
+  ..YYYYYY.YY.
+  ..Y.Y.Y.Y.Y.
+  ..YYYYYYY...
+  ............
+  .PP......CC.
+  .P.P.....C..
+  PP......CC..`);
+art(77, 'flamingo', 'two on one leg', 'sway', `
+  ..PPP.......
+  .PPKPP......
+  .WP.PP......
+  .K...PP.....
+  ....PP......
+  ...PPPPPPP..
+  ..PPPPPPPPP.
+  ..PPRRRPPPPP
+  ...PPPPPP...
+  .....R......
+  .....R......
+  ....RR......`);
+art(78, 'gramophone', '78 rpm', 'shake', `
+  YYY.........
+  YYYYY.......
+  OYYYYYY.....
+  OOYYYYYY....
+  .OYYYYYYY...
+  ..OOYYOO....
+  .....YY.....
+  .....YY.....
+  .SSSSSSSSSS.
+  .MMMMMMMMMMY
+  .MOOMMMMOOM.
+  .MMMMMMMMMM.`);
+art(79, 'crown', 'gold is element 79', 'bounce', `
+  .....RR.....
+  R....YY....R
+  Y...YYYY...Y
+  YY..YYYY..YY
+  YYYYYWYYYYYY
+  YWYYYWYYYYYY
+  YWYYYYYYYYYO
+  YYYYYYYYYYYO
+  YRRYYBBYYGGO
+  YYYYYYYYYYYO
+  .OOOOOOOOOO.`);
+art(80, 'hot-air balloon', 'round the world', 'float', `
+  ...RRYYRR...
+  ..RRYYYYRR..
+  .RRRYYYYRRR.
+  .RRRYYYYRRR.
+  .RRRYYYYRRR.
+  .RRRYYYYRRR.
+  ..RRYYYYRR..
+  ...RRYYRR...
+  ...L....L...
+  ...L....L...
+  ....MMMM....
+  ....MMMM....`);
+art(81, 'chicken', 'stop and run', 'shake', `
+  ..RR........
+  .RRRR.......
+  .WWWW.......
+  .WKWW....WW.
+  OOWWW...WWW.
+  .RWWWWWWWWW.
+  .RWWWWLLWWW.
+  ..WWWWWLLWW.
+  ..WWWWWWWW..
+  ...WWWWWW...
+  ....O..O....
+  ...OO.OO....`);
+art(82, 'dumbbell', 'lead is element 82', 'bounce', `
+  .RR......RR.
+  RRR......RRR
+  RWR......RWR
+  RWR......RWR
+  RRRLLLLLLRRR
+  RRRSSSSSSRRR
+  RRR......RRR
+  RRR......RRR
+  RRR......RRR
+  .RR......RR.`);
+art(83, 'teapot', 'time for tea', 'sway', `
+  ...L..L.....
+  ....L..L....
+  .....BB.....
+  ...BBBBBB...
+  B..WWWWWWBB.
+  BBBWPWWPWW.B
+  .BBWPPPPWW.B
+  ..WWWPPWWW.B
+  ..WWWGGWWWB.
+  ..BBBBBBBB..
+  ...BBBBBB...`);
+art(84, 'big eye', 'watching you', 'sway', `
+  .Y..Y..Y..Y.
+  ..Y.Y..Y.Y..
+  ...WWWWWW...
+  .WWWBBBBWWW.
+  WWWBCBBBBWWW
+  WWWBBKKBBWWW
+  WWWBBKKBBWWW
+  .WWWBBBBWWW.
+  ...WWWWWW...
+  ......C.....
+  .....CCC....
+  .....CCC....`);
+art(85, 'skull', 'staying alive', 'shake', `
+  ..WWWWWWWW..
+  .WWWWWWWWWW.
+  WWWWWWWWWWWW
+  WKKKWWWWKKKW
+  WKRKWWWWKRKW
+  WKKKWWWWKKKW
+  WWWWWKKWWWWW
+  .WWWWKKWWWW.
+  ..WWWWWWWW..
+  ..WKWKWKWW..
+  ..WKWKWKWW..
+  ...WWWWWW...`);
+art(86, 'rubbish bin', 'you got 86ed', 'shake', `
+  ....YY......
+  ...YY....G..
+  ...Y...GGG..
+  ....LLLL....
+  LLLLLLLLLLLL
+  ............
+  .LLLLLLLLLL.
+  .LSLKLLKLSL.
+  .LSLLLLLLSL.
+  ..LLKKKKLL..
+  ..LSLSLSLL..
+  ..LLLLLLLL..`);
+art(87, 'little devil', 'cricket bad luck', 'fly', `
+  Y..........Y
+  YY........YY
+  .YRRRRRRRRY.
+  .RRRRRRRRRR.
+  RRKRRRRRRKRR
+  RRYKRRRRKYRR
+  RRYYRRRRYYRR
+  RRRRRRRRRRRR
+  RRWRRRRRRWRR
+  .RRWWWWWWRR.
+  ..RRRRRRRR..
+  ....MMMM....`);
+art(88, 'piano', '88 keys', 'shake', `
+  ..C....P....
+  ..CC...PP...
+  ..C.C..P.P..
+  CCC..PPP....
+  ............
+  RRRRRRRRRRRR
+  WKKWKKWWKKWK
+  WKKWKKWWKKWK
+  WKKWKKWWKKWK
+  WWLWWLWWLWWL
+  WWLWWLWWLWWL
+  WWLWWLWWLWWL`);
+art(89, 'turtle', 'nearly there', 'sway', `
+  ...DDDD.....
+  .DDGGDGDD...
+  DGGDDGGDGD..
+  DGDGGDGGDDGG
+  DDGGDDGGDGKG
+  DDDDDDDDDGGG
+  .GGGGGGGGGG.
+  .GG.GG.GG.GG`);
+art(90, 'whistle', 'full time', 'shake', `
+  Y..Y..Y.....
+  .Y.Y.Y......
+  ............
+  ..LLLLLLLLLL
+  .LLLLKKLLLLL
+  LLLLLKKLLLLL
+  LLSSLLLLLLLL
+  LSOOSLLL....
+  LSOOSLLL....
+  LLSSLLLL....
+  .LLLLLL.....
+  ..LLLL......`);
+art(91, 'elephant', 'dial +91 for India', 'sway', `
+  LLL.LLLL.LLL
+  LPLLLLLLLLPL
+  LPLLLLLLLLPL
+  LPLKLLLLKLPL
+  LLLLLLLLLLLL
+  .LLLLLLLLLL.
+  ...LLSSLL...
+  ..WWLLLLWW..
+  ..W.SSLL.W..
+  ....LLLL....
+  ....LLLLLL..
+  .....LLLL...`);
+art(92, 'radioactive', 'uranium is 92', 'spin', `
+  ...YYYYYY...
+  .YYKYYYYKYY.
+  .YKKKYYKKKY.
+  YKKKKYYKKKKY
+  YKKKYKKYKKKY
+  YYYYKYYKYYYY
+  YYYYKYYKYYYY
+  YYYYYKKYYYYY
+  YYYYKKKKYYYY
+  .YYKKKKKKYY.
+  .YYYKKKKYYY.
+  ...YYYYYY...`);
+art(93, 'cool sun', '93 million miles', 'spin', `
+  Y....YY....Y
+  .Y.YYYYYY.Y.
+  ..YYYYYYYY..
+  .YYYYYYYYYY.
+  .NNNNNNNNNN.
+  YNBNNYYNBNNY
+  YYNNYYYYNNYY
+  .YYYYYYYYYY.
+  .YYRYYYYRYY.
+  ..YYRRRRYY..
+  .Y.YYYYYY.Y.
+  Y....YY....Y`);
+art(94, 'dinosaur', 'not extinct yet', 'shake', `
+  .....GGGGGG.
+  .....GWKGGGG
+  .....GGGGGGG
+  .....GGGWWW.
+  O....GGGG...
+  G...GGGGGGG.
+  GG.GGGYYG.G.
+  GGGGGYYYG...
+  .GGGGYYG....
+  ..GGGGGG....
+  ...GG.GG....
+  ...GGGGGG...`);
+art(95, 'jellyfish', '95% water', 'float', `
+  ...VVVVVV...
+  ..VPPVVVVV..
+  .VPVVVVVVVV.
+  .VVKVVVVKVV.
+  VVVVVVVVVVVV
+  VVVVPKKPVVVV
+  VPVPVPVPVPVP
+  .P.V.P.V.P..
+  .P.V..P.V.P.
+  ..P.V.P.V.P.
+  ..P.V.P.V...
+  .P.V...P....`);
+art(96, 'upside-down bat', '96 flipped is 96', 'sway', `
+  MMMMMMMMMMMM
+  ...SS..SS...
+  ...SS..SS...
+  V..VVVVVV..V
+  VV.VVVVVV.VV
+  VVVVVVVVVVVV
+  VVVVVVVVVVVV
+  VVVWVVVVWVVV
+  VV.VVWWVV.VV
+  V..YKVVKY..V
+  ...VVVVVV...
+  ...VV..VV...`);
+art(97, 'woolly sheep', 'one more before sleep', 'bounce', `
+  ...WWW.WWW..
+  .WWWWWWWWWW.
+  WWWWWWWWWWWW
+  SSSSWWWWWWWW
+  SWKSSWWWWWWW
+  SSSSSWWWWWWW
+  SPSSWWWWWWWW
+  .SSWWWWWWWW.
+  .WWWWWWWWW..
+  ...SS..SS...
+  ...SS..SS...`);
+art(98, 'monkey', '98% like you', 'bounce', `
+  ...MMMMMM...
+  ..MMMMMMMM..
+  ..MTTMMTTM..
+  TMTTTTTTTTMT
+  TMTWKTTKWTMT
+  TMTTTTTTTTMT
+  .MTTTMMTTTM.
+  .MTTTTTTTTM.
+  ..TRRRRRRT..
+  ..TTRWWRTT..
+  ...TTTTTT...`);
+art(99, 'red balloon', '99 of them', 'float', `
+  ...RRRRR....
+  ..RWWRRRR...
+  .RWWRRRRRR..
+  .RWRRRRRRR..
+  .RRRRRRRRR..
+  .RRRRRRRRR..
+  ..RRRRRRR...
+  ...RRRRR....
+  ....RRR.....
+  .....L......
+  ....L.......
+  .....LL.....`);
