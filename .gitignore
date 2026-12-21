@@ -2,3 +2,7 @@ node_modules/
 coverage/
 *.log
 .DS_Store
+# preview output and private raffle lists
+out.png
+/raffle*.csv
+/examples/raffle*.csv
