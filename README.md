@@ -211,6 +211,43 @@ node examples/weather.js 52.09,5.12                 # coordinates
 Postcodes are looked up on Open-Meteo first, which knows Dutch 4-digit postcodes. If that
 fails, the app asks [Zippopotam.us](https://zippopotam.us), which needs the country (`--country DE`).
 
+### Raffle
+
+A raffle you run with the Enter key. Give it a CSV with a number (1-99), up to three hints and a name:
+
+```csv
+number,hints,name
+7,colourful optimistic loud,Robin
+42,deep thinker,Charlie
+```
+
+```sh
+node examples/raffle.js raffle.csv
+node examples/raffle.js raffle.csv --in-order     # CSV order instead of random
+node examples/raffle.js raffle.csv --skip 7,42    # carry on after a restart, without these numbers
+node examples/raffle.js --gallery                 # show all 99 pictures
+```
+
+![number, hints and name](docs/img/raffle.png)
+
+1. **Enter:** a slot machine of pictures slows down and lands on a number with googly eyes.
+2. **Enter:** the hint words pop up one by one.
+3. **Enter:** some suspense, then the name with confetti. Enter again starts the next round; `q` quits.
+
+Enter does nothing while the draw is still rolling, and a double press is ignored, so you cannot give
+away a name by accident. The terminal only prints what is already on the panel.
+
+* **CSV:** `,`, `;` and tabs all work, and the header row is optional. Hints can share one column
+  or have a column each. The file is checked before anything is shown, and mistakes are
+  listed with their line number.
+* **Names:** accents are dropped (Zoë becomes ZOE). Long names scroll.
+* `raffle*.csv` in the project folder is ignored by git, so your list of names is not published by accident.
+
+Every number has its own picture, with a link to the number: 9 is a cat (nine lives), 45 a pizza slice
+(a 45 degree cut), 88 a piano (88 keys). They live in `examples/lib/raffleArt.js` as text, so they are easy to change.
+
+![all 99 pictures](docs/img/raffle-pictures.png)
+
 ## API
 
 ### `BkLightDisplay.connect(options) → Promise<BkLightDisplay>`
