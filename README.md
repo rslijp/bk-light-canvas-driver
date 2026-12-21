@@ -184,6 +184,33 @@ Notes:
   `429 Too Many Requests`, the client waits for the time in `Retry-After`. Without that header it
   waits 1 s, 2 s, 4 s and so on, up to 30 s, then retries, up to 5 times.
 
+### Weather
+
+Live weather for a city, a postcode or coordinates, from [Open-Meteo](https://open-meteo.com)
+(free, no API key):
+
+```sh
+node examples/weather.js Utrecht
+node examples/weather.js "3511 AB"                  # Dutch postcode
+node examples/weather.js 10115 --country DE         # other postcodes: add the country
+node examples/weather.js "New York" --units imperial
+node examples/weather.js 52.09,5.12                 # coordinates
+```
+
+* **Animated icon:** sun with pulsing rays, or a moon with twinkling stars at night;
+  drifting clouds, fog, drizzle, rain, snow, and thunder with lightning flashes.
+* **Temperature:** coloured from icy blue (below 0 °C) through green and yellow to red (30 °C and up).
+* **Rain bars:** the chance of rain for each of the coming hours, brighter blue for higher chances.
+* **Info line:** rotates through the place, today's low/high, wind direction and speed,
+  the chance of rain in the next 3 hours, and the local time there.
+* **Refresh:** every 10 minutes (`--refresh <seconds>`). After a failed update it keeps
+  showing the last data and retries every minute.
+
+![weather 64x16](docs/img/weather.png) ![weather 32x32](docs/img/weather-32.png)
+
+Postcodes are looked up on Open-Meteo first, which knows Dutch 4-digit postcodes. If that
+fails, the app asks [Zippopotam.us](https://zippopotam.us), which needs the country (`--country DE`).
+
 ## API
 
 ### `BkLightDisplay.connect(options) → Promise<BkLightDisplay>`
